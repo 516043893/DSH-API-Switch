@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "API switch",
+    "description": "Add endpoints or import DSH models in Settings. Select 自动轮换 to switch on quota and connection errors. Includes balance checks, error details and bulk actions. The panel is in Chinese."
+  }
+}

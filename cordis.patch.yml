@@ -1,0 +1,3 @@
+- insert:
+    - id: dsh-api-switch
+      name: '@local/dsh-api-switch'
