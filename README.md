@@ -2,14 +2,16 @@
   <img src="icon.svg" alt="" width="64" height="64">
   <h1>DSH API Switch</h1>
   <p><strong>DeepSeek Harness 的 API 自动轮换插件</strong></p>
-  <p>额度不足时自动换密钥，站点故障时切到下一站。输出中途断流，由你决定是否切换。</p>
+  <p>每把密钥可独立设置代理。额度不足时自动轮换，输出中途断流时由你决定是否切换。</p>
   <p>
-    <a href="https://github.com/516043893/DSH-API-Switch/releases/tag/v1.3.0"><img src="https://img.shields.io/badge/release-v1.3.0-3867DE?style=flat-square" alt="版本 v1.3.0"></a>
+    <a href="#独立代理"><img src="https://img.shields.io/badge/version-v1.4.0-3867DE?style=flat-square" alt="版本 v1.4.0"></a>
     <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/DSH-0.3.0--rc.4-108576?style=flat-square" alt="已测试 DSH 0.3.0-rc.4"></a>
   </p>
   <p>
     <a href="#安装插件"><strong>快速安装</strong></a> ·
-    <a href="https://github.com/516043893/DSH-API-Switch/releases/download/v1.3.0/dsh-api-switch-v1.3.0.zip"><strong>下载 ZIP</strong></a> ·
+    <a href="https://github.com/516043893/DSH-API-Switch/releases/latest"><strong>GitHub 发布页</strong></a> ·
+    <a href="#获取模型列表">选择模型</a> ·
+    <a href="#独立代理">独立代理</a> ·
     <a href="#轮换规则">轮换规则</a> ·
     <a href="#余额查询">余额查询</a> ·
     <a href="https://github.com/516043893/DSH-API-Switch/issues">反馈问题</a>
@@ -27,18 +29,18 @@
 
 ## 安装插件
 
-在 DSH 的 **插件 → 添加插件** 中粘贴下面的地址，确认安装并启用。如果 DSH 提示重启，请按提示操作。
-
-```text
-https://github.com/516043893/DSH-API-Switch.git#v1.3.0
-```
+**本地安装 v1.4.0**　解压 `dsh-api-switch-v1.4.0.zip`，在 DSH 的 **插件 → 添加插件** 中选择包含 `package.json` 的 `dsh-api-switch` 文件夹，或粘贴它的绝对路径。确认安装并启用，按提示重启。DSH 可能直接链接这个文件夹，安装后请保留它。
 
 <details>
-<summary><strong>也可以下载 ZIP，从本地目录安装</strong></summary>
+<summary><strong>从 GitHub 安装已发布版本</strong></summary>
 
-1. 下载 [dsh-api-switch-v1.3.0.zip](https://github.com/516043893/DSH-API-Switch/releases/download/v1.3.0/dsh-api-switch-v1.3.0.zip)，解压到准备长期保留的位置。
-2. 打开 **插件 → 添加插件**，选择解压后包含 `package.json` 的 `dsh-api-switch` 文件夹，或粘贴它的绝对路径。
-3. 确认安装并启用。DSH 可能直接链接这个文件夹，安装后请保留它。
+到 [GitHub 发布页](https://github.com/516043893/DSH-API-Switch/releases/latest) 查看最新版本，选择附件里的插件 ZIP 按上面的方法安装。也可以在 **插件 → 添加插件** 中粘贴以下地址安装主分支。
+
+```text
+https://github.com/516043893/DSH-API-Switch.git
+```
+
+独立代理功能需要 v1.4.0 或更高版本。安装前请核对版本号。
 
 </details>
 
@@ -46,7 +48,7 @@ https://github.com/516043893/DSH-API-Switch.git#v1.3.0
 
 ## 第一次使用
 
-1. **添加两个或更多候选项。** 进入 **设置 → API 自动轮换**，点 **从 DSH 导入** 选择已有提供商和模型，也可以点 **添加站点** 手动填入地址、协议、密钥和模型 ID。
+1. **添加两个或更多候选项。** 进入 **设置 → API 自动轮换**，点 **从 DSH 导入** 选择已有提供商和模型。也可以点 **添加站点**，填写名称、基础 URL、协议和 API Key 后，点 **获取模型** 搜索并选择模型。
 2. **选定起点。** 展开站点，在密钥右侧点 **⋯ → 设为当前**。可用 **测试** 检查连通性。测试会发出一次简短模型请求，可能产生费用，不会更改轮换起点。
 3. **在会话中启用轮换。** 在输入框的模型菜单选择 **API 自动轮换 → 自动轮换**。已有会话可能保留之前选中的模型，请检查该会话的模型菜单。
 
@@ -69,6 +71,47 @@ https://github.com/516043893/DSH-API-Switch.git#v1.3.0
 
 </details>
 
+## 获取模型列表
+
+在添加站点、添加密钥或编辑密钥时，点 **获取模型** 或打开模型选择框。输入部分模型名称即可筛选，用鼠标选择，或按 ↑ ↓ 和回车确认。按 Esc 收起列表，原来的选择会保留。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/models-dark.png">
+  <img src="docs/images/models-light.png" width="740" alt="编辑密钥时搜索模型，代理设置默认折叠">
+</picture>
+
+- **手动添加的站点** 通过当前网络设置向站点查询模型列表。编辑时可以留空复用已保存的 API Key。换域名后需要重新填写。只有点击 **保存** 才会写入配置。
+- **从 DSH 导入的条目** 读取该提供商在 DSH 中的模型目录。可以搜索，也可以点 **刷新模型** 重新读取。
+- **列表不可用时** 查看模型框下的错误说明，或点 **手动输入** 填写模型 ID。获取列表不发起推理，模型能否正常使用可通过密钥菜单中的 **测试** 确认。
+
+## 独立代理
+
+代理为选填项，默认折叠。不需要代理时可以直接获取模型并保存。需要指定线路时，从 **设置 → API 自动轮换** 展开站点，点密钥右侧的 **⋯ → 编辑 → 代理设置**。同一站点的不同密钥可以走不同的代理。旧配置升级后默认沿用 DSH 的网络设置。
+
+| 模式 | 适用场景 |
+| --- | --- |
+| 跟随 DSH 默认设置 | 沿用 DSH 当前网络设置。切回此项可清除单独配置的代理 |
+| 强制直连 | 这把密钥绕过 DSH 默认代理，直接访问站点 |
+| 自定义代理 | 填写 HTTP 或 HTTPS 代理地址，例如 `http://127.0.0.1:7890`。需要认证时，分开填写用户名和密码 |
+
+**批量设置**　点 **批量管理**，勾选密钥后点 **设置代理**，确认数量并应用。也可从站点的 **⋯ → 设置代理** 一次修改整站。一次批量操作给所选密钥应用同一套设置，之后仍可单独修改。
+
+<details>
+<summary><strong>查看单把密钥与批量设置界面</strong></summary>
+
+![单把密钥的代理地址、可选认证与连通性测试](docs/images/proxy.png)
+
+![将同一个代理应用到所选密钥](docs/images/proxy-batch.png)
+
+</details>
+
+- **测试代理** 只通过代理向目标站点根地址发出一次 HEAD 请求，不携带 API Key。批量设置时只测试首个选中站点。收到 401、404 或 405 也可能表明网络已通。要验证密钥和模型，请使用密钥菜单里的 **测试**，可能产生费用。
+- **生效范围** 包括插件发起的模型请求、流式响应、模型测试和余额查询。导入模型只在通过插件使用时套用该设置。直接选用 DSH 原模型时仍走原配置。WebSocket 和无法确认支持独立代理的导入模型仅可跟随 DSH 默认设置。当前不支持直接填写 SOCKS 地址。
+- **密码管理** 由 DSH 凭据服务保存密码。单独编辑时，地址和用户名均未改变可留空沿用密码，也可以勾选清除。批量覆盖时请重新填写需要的密码。
+
+> [!WARNING]
+> 保存配置后，启用的余额查询会使用 API Key。请使用可信代理和 HTTPS 站点。通过陌生代理访问明文 HTTP 站点，代理能读到密钥和请求内容。远程代理需要密码时，建议使用 HTTPS 代理地址。
+
 ## 轮换规则
 
 假设 A 站有三把密钥，当前使用 **A2**，下一站是 B 站。每次模型请求都会从当前密钥开始。
@@ -76,7 +119,9 @@ https://github.com/516043893/DSH-API-Switch.git#v1.3.0
 | 遇到的情况 | 插件如何处理 | 示例 |
 | --- | --- | --- |
 | 输出前额度不足、鉴权失败、限流或模型不可用 | 先换同站密钥，再换站 | A2 → A3 → A1 → B1 |
-| 输出前连接失败、超时或服务端故障 | 本轮跳过同站其余密钥 | A2 → B1 |
+| 输出前自定义代理连接或认证失败 | 显示 **代理异常**，尝试下一把密钥。不会把当前密钥改为直连 | A2 → A3 |
+| 输出前直连或默认网络连接失败、超时 | 跳过同站连续使用相同网络模式的密钥，仍尝试其他线路 | A2 直连失败 → A3 使用代理 |
+| 站点返回服务端故障 | 本轮跳过同站其余密钥 | A2 → B1 |
 | 某把密钥成功响应 | 记住该密钥，下次从它开始新一轮 | A3 成功，下次先用 A3 |
 | 所有候选项都失败 | 结束当前请求并显示失败摘要 | 手动重试才开始新一轮 |
 | 已经开始输出，随后断流或超时 | 停止轮换，保留刚才输出的密钥 | A2 断流，仍选中 A2 |
@@ -144,8 +189,8 @@ https://github.com/516043893/DSH-API-Switch.git#v1.3.0
 
 - 手动添加的密钥由 DSH 凭据服务保存。编辑时留空沿用原密钥，更换域名需重新填写。删除手动条目会删除插件为它创建的凭据。
 - 导入的条目引用 DSH 提供商和模型 ID，使用原提供商的当前凭据。移除导入条目会保留 DSH 原配置。原模型改名后，请同步更新模型 ID。
-- 非密钥配置和当前选择保存在 `$DSH_HOME/api-switch/<配置名>.json`，默认位于 `~/.dsh/api-switch/`。余额、错误详情和切换记录只保存在内存中。
-- 卸载前先将会话切回普通模型。若要同时清理插件创建的密钥，请先在面板中删除手动条目，再从 DSH 插件管理页移除插件。
+- 站点配置、代理地址、代理用户名、凭据引用和当前选择保存在 `$DSH_HOME/api-switch/<配置名>.json`，默认位于 `~/.dsh/api-switch/`。余额、错误详情和切换记录只保存在内存中。
+- 卸载前先将会话切回普通模型。若要同时清理插件创建的 API Key 和代理密码，请先在面板中删除相应条目，再从 DSH 插件管理页移除插件。
 
 ## 本地验证
 
@@ -155,4 +200,4 @@ https://github.com/516043893/DSH-API-Switch.git#v1.3.0
 npm test
 ```
 
-测试使用模拟网络响应、临时配置和测试凭据。宿主集成测试默认读取 macOS 应用内的 DSH 包，其他安装位置可用 `DSH_PACKAGES` 指向 DSH 的 `node_modules/@deepseek-ai` 目录。没有找到宿主包时会跳过这项测试。
+测试使用临时配置和测试凭据，代理联调在本机回环地址启动模拟代理和站点。宿主集成测试默认读取 macOS 应用内的 DSH 包，其他安装位置可用 `DSH_PACKAGES` 指向 DSH 的 `node_modules/@deepseek-ai` 目录。没有找到宿主包时会跳过宿主集成测试。

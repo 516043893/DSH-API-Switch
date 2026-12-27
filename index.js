@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createRotation, failureInfo, failureLabel, ordered, PROVIDER, siteKey } from './rotation.js'
 import { queryBalance } from './balance.js'
+import { createNetwork } from './proxy.js'
 
 export const name = 'dsh-api-switch'
 export const inject = ['llm', 'piAiProviders', 'credentials', 'typert']
@@ -14,6 +15,83 @@ const keyRef = row => 'DSH_API_SWITCH_' + row.id.replaceAll('-', '').toUpperCase
 class InputError extends Error {}
 function requireValue(ok, message) {
   if (!ok) throw new InputError(message)
+}
+
+// 代理密码只写入 DSH 凭据服务。修改代理地址或账号时绝不沿用旧密码。
+function parseProxy(input, old) {
+  if (!input || input.mode === 'default') return undefined
+  if (input.mode === 'direct') return { mode: 'direct' }
+  const url = URL.parse(input.url?.trim())
+  requireValue(input.mode === 'custom' && url && ['http:', 'https:'].includes(url.protocol) &&
+    !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash,
+    '请填写 HTTP 或 HTTPS 代理地址，例如 http://127.0.0.1:7890。账号和密码请单独填写。')
+  const username = input.username?.trim() || ''
+  requireValue(!username.includes(':') && (!input.password || username), '请填写代理用户名，用户名不能包含冒号。')
+  const proxy = { mode: 'custom', url: url.origin, username }
+  if (!input.password && !input.clearPassword && old?.url === proxy.url && old.username === username && old.ref) {
+    proxy.ref = old.ref
+  }
+  return proxy
+}
+
+function publicProxy(proxy) {
+  if (!proxy) return { mode: 'default' }
+  const { ref, ...visible } = proxy
+  return { ...visible, hasPassword: !!ref }
+}
+
+function canRoute(row, connection) {
+  if (!row.imported) return true
+  // 无法确认使用 HTTP 请求的外部适配器不发起请求，避免绕过指定代理。
+  return !connection.transport?.startsWith('websocket') &&
+    (protocols.includes(connection.api) || (!connection.api &&
+      ['deepseek-official', 'deepseek', 'openai', 'anthropic', 'google'].includes(row.provider)))
+}
+
+function siteURL(value) {
+  const url = URL.parse(value?.trim())
+  requireValue(url && ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash,
+    '请输入完整的基础 URL，不要包含密钥、查询参数或锚点。')
+  return url
+}
+
+// 只用固定的模型列表路径。分页参数由本站返回，不能将凭据发送到下一页链接或重定向地址。
+async function fetchModels(request, base, api, key) {
+  const google = api === 'google-generative-ai'
+  const anthropic = api === 'anthropic-messages'
+  const headers = google ? { 'x-goog-api-key': key } : anthropic
+    ? { 'x-api-key': key, 'anthropic-version': '2023-06-01' } : { Authorization: 'Bearer ' + key }
+  const root = base.href.replace(/\/+$/, '')
+  const version = /\/v\d+(beta\d*|alpha\d*)?$/i.test(root) ? '' : google ? '/v1beta' : anthropic ? '/v1' : ''
+  const url = new URL(root + version + '/models')
+  const signal = AbortSignal.timeout(12000)
+  const models = new Set()
+  const pages = new Set()
+  while (!pages.has(url.href)) {
+    pages.add(url.href)
+    const response = await request(url.href, { headers, redirect: 'error', signal })
+    // OpenAI 兼容站点既有直接提供 /models 的，也有只开放 /v1/models 的。
+    if (response.status === 404 && !google && !anthropic && base.pathname === '/' && url.pathname === '/models') {
+      url.pathname = '/v1/models'
+      continue
+    }
+    if (!response.ok) {
+      const reason = { 401: '请检查 API Key。', 403: '当前密钥没有访问权限。', 404: '请检查基础 URL 或手动输入模型 ID。',
+        429: '请求过于频繁，请稍后再试。' }[response.status]
+      throw new InputError('获取模型失败（HTTP ' + response.status + '）。' + (reason ?? '请检查站点和协议设置。'))
+    }
+    const body = await response.json().catch(() => null)
+    const items = body?.data ?? body?.models ?? body
+    requireValue(Array.isArray(items), '站点返回的模型列表格式不支持，请检查地址或手动输入模型 ID。')
+    for (const item of items) {
+      const id = typeof item === 'string' ? item : item?.id ?? item?.name
+      if (typeof id === 'string' && id.trim()) models.add(google ? id.trim().replace(/^models\//, '') : id.trim())
+    }
+    const cursor = google ? body.nextPageToken : body.has_more && body.last_id
+    if (!cursor || !items.length) break
+    url.searchParams.set(google ? 'pageToken' : anthropic ? 'after_id' : 'after', cursor)
+  }
+  return [...models]
 }
 
 function makeRow(input, old) {
@@ -28,9 +106,7 @@ function makeRow(input, old) {
   requireValue(['auto', 'new', 'one', 'deepseek', 'off'].includes(row.balance), '请选择余额查询方式。')
   if (imported) return row
 
-  const url = URL.parse(input.baseURL?.trim())
-  requireValue(url && ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash,
-    '请输入完整的基础 URL，不要包含密钥、查询参数或锚点。')
+  const url = siteURL(input.baseURL)
   row.baseURL = url.href.replace(/\/+$/, '')
   row.api = input.api
   row.context = Number(input.context ?? 131072)
@@ -67,7 +143,7 @@ function connectionLookup(ctx, rows) {
     for (const entry of ctx.llm.listConfigurableProviders()) {
       const config = entry.settingsPath.reduce((node, key) => node?.[key], values.get(entry.settingsNs))
       imported.set(entry.provider, {
-        baseURL: config?.baseURL ?? entry.defaultBaseURL, ref: config?.apiKeyEnv, api: config?.api,
+        baseURL: config?.baseURL ?? entry.defaultBaseURL, ref: config?.apiKeyEnv, api: config?.api, transport: config?.transport,
       })
     }
   }
@@ -99,13 +175,13 @@ async function catalog(ctx) {
   return list.filter(item => item.models.length)
 }
 
-async function testConnection(ctx, row) {
+async function testConnection(stream, row) {
   const signal = AbortSignal.timeout(30000)
   const timeout = { code: 'TIMEOUT', message: '测试请求超过 30 秒，已停止等待。' }
   const messages = [{ role: 'user', content: [{ type: 'text', text: 'Reply with OK.' }] }]
   let output = false
   try {
-    for await (const chunk of ctx.llm.stream({ provider: row.provider, model: row.model, maxTokens: 24, messages, signal })) {
+    for await (const chunk of stream(row, { provider: row.provider, model: row.model, maxTokens: 24, messages, signal })) {
       if (chunk.type === 'finish') {
         if (signal.aborted) return timeout
         if (chunk.reason.failure) return chunk.reason.failure
@@ -156,6 +232,8 @@ export function apply(ctx) {
   catch (error) { if (error.code !== 'ENOENT') throw error }
   const registrations = new Map()
   const status = new Map()
+  const network = createNetwork(ctx)
+  ctx.effect(() => network.dispose)
   let pendingSwitch
   const log = []
   const record = text => {
@@ -175,7 +253,7 @@ export function apply(ctx) {
       const { ref } = connectionLookup(ctx, [row])(row)
       if (ref) secret = (await ctx.credentials.resolve(ref))?.value
     } catch { /* 无法读取凭据时只展示分类说明。 */ }
-    const issue = failureInfo(secret ? failure : { ...failure, message: '' }, secret)
+    const issue = failureInfo(secret || failure.code === 'PROXY' ? failure : { ...failure, message: '' }, secret)
     update(row, { result, issue })
   }
 
@@ -209,7 +287,7 @@ export function apply(ctx) {
     success(row) {
       if (!config.rows.some(r => r.id === row.id && r.enabled)) return
       pendingSwitch = undefined
-      update(row, { result: '可用', depleted: false, issue: undefined })
+      update(row, { result: '可用', depleted: false, issue: undefined, balanceIssue: undefined })
       remember(row)
     },
     async interrupted(row, failure) {
@@ -227,17 +305,29 @@ export function apply(ctx) {
       record(logName(row) + ' · ' + detail + (next ? ' → ' + logName(next) : ' · 本轮已停止'))
     },
   }
-  const route = ctx.llm.registerAdapter([PROVIDER], createRotation(ctx, state))
+  function stream(row, options) {
+    if (row.proxy && row.imported && !canRoute(row, connectionLookup(ctx, [row])(row))) {
+      throw Object.assign(new Error(), { failure: { code: 'PROXY', message: '此导入模型不支持指定代理，已停止请求。' } })
+    }
+    return network.stream(row, options)
+  }
+  const route = ctx.llm.registerAdapter([PROVIDER], createRotation(ctx, state, stream))
 
   async function balance(row, { baseURL, ref }, prices) {
     let value = { amount: '未知', depleted: false }
+    let balanceIssue
     try {
       if (ref && baseURL && row.balance !== 'off') {
         const key = (await ctx.credentials.resolve(ref))?.value
-        value = await queryBalance(baseURL, key, row.balance, fetch, prices)
+        // 不同出口独立获取计价信息，同站同代理的查询仍可复用。
+        const channel = JSON.stringify(row.proxy || null)
+        if (!prices.has(channel)) prices.set(channel, new Map())
+        value = await network.run(row.proxy, request => queryBalance(baseURL, key, row.balance, request, prices.get(channel)))
       }
-    } catch { /* 无余额权限时保留未知，轮换只依据推理请求的结果。 */ }
-    if (config.rows.includes(row)) update(row, { ...value, checked: Date.now() })
+    } catch (error) {
+      if (error.failure?.code === 'PROXY') balanceIssue = failureInfo(error.failure)
+    }
+    if (config.rows.includes(row)) update(row, { ...value, balanceIssue, checked: Date.now() })
   }
   async function refresh(selected = config.rows.filter(row => row.enabled)) {
     const rows = selected.filter(row => row.balance !== 'off')
@@ -269,9 +359,40 @@ export function apply(ctx) {
       const masked = ref ? (await ctx.credentials.describe(ref))?.masked : null
       const suffix = masked?.includes('•') ? masked.slice(-4) : ''
       const keyMask = suffix && !suffix.includes('•') ? '••••' + suffix : '••••'
-      return { ...row, site, keyMask, baseURL: site.startsWith('provider:') ? '' : site, api: api ?? '' }
+      return { ...row, proxy: publicProxy(row.proxy), site, keyMask, baseURL: site.startsWith('provider:') ? '' : site, api: api ?? '' }
     }))
-    return { rows, current: saved.current, status: Object.fromEntries(status), log: log.slice(), ...extra }
+    // 余额查询的代理错误在下次刷新成功后消失，不能盖住断流等真实请求的错误。
+    const visible = Object.fromEntries(status)
+    for (const [id, item] of status) {
+      if (item.balanceIssue && !item.issue) visible[id] = { ...item, result: '代理异常', issue: item.balanceIssue }
+    }
+    return { rows, current: saved.current, status: visible, log: log.slice(), ...extra }
+  }
+
+  async function listModels(input, old) {
+    requireValue(!input.id || old, '条目已移除，请刷新。')
+    const provider = old?.imported ? old.provider : !old && input.provider
+    if (provider) {
+      // 导入项直接复用 DSH 的模型目录，不读取或回传提供商的原始密钥。
+      try { return (await ctx.llm.listModels(provider)).map(model => model.id) }
+      catch { throw new InputError('无法读取 DSH 模型列表，请检查原提供商配置。') }
+    }
+    const base = siteURL(input.baseURL)
+    requireValue(protocols.includes(input.api), '请选择 API 协议。')
+    let key = input.key?.trim()
+    if (!key && old) {
+      requireValue(base.origin === new URL(old.baseURL).origin, '已更改站点地址，请重新填写该站的 API Key。')
+      key = (await ctx.credentials.resolve(keyRef(old)))?.value
+    }
+    requireValue(key, '获取模型前请填写 API Key。')
+    const proxy = input.proxy === undefined ? old?.proxy : parseProxy(input.proxy, old?.proxy)
+    try {
+      return await network.run(proxy, request => fetchModels(request, base, input.api, key), input.proxy?.password)
+    } catch (error) {
+      if (error instanceof InputError) throw error
+      if (error.failure?.code === 'PROXY') throw new InputError(error.failure.message)
+      throw new InputError(error.name === 'TimeoutError' ? '获取模型超时，请稍后重试。' : '无法连接模型接口，请检查地址和网络。')
+    }
   }
 
   async function manage(input) {
@@ -300,19 +421,44 @@ export function apply(ctx) {
 
     const index = rows.findIndex(row => row.id === id)
     const old = rows[index]
-    const bulk = ['delete', 'enable', 'disable'].includes(action)
+    if (action === 'models') {
+      const models = await listModels(input, old)
+      requireValue(models.length, '未返回可用模型，请检查密钥权限或手动输入模型 ID。')
+      return { models }
+    }
+    if (action === 'testProxy') {
+      const proxy = parseProxy(input.proxy, old?.proxy)
+      requireValue(proxy?.mode === 'custom', '请先填写自定义代理。')
+      const target = input.provider ? { provider: input.provider, imported: true } : selected[0]
+      const url = URL.parse(input.baseURL ?? (target && connectionLookup(ctx, [target])(target).baseURL))
+      requireValue(url && ['https:', 'http:'].includes(url.protocol), '请先填写站点基础 URL，或选择有基础地址的提供商。')
+      try { return { notice: await network.check(proxy, input.proxy.password, url.origin) } }
+      catch (error) { throw new InputError(error.failure?.message ?? '代理连接失败。') }
+    }
+    const bulk = ['delete', 'enable', 'disable', 'setProxy'].includes(action)
     requireValue(bulk ? selected.length : old || (action === 'save' && !id), '条目已移除，请刷新。')
     let current = config.current
     const removed = []
     let saved
     if (action === 'test') {
-      const failure = await testConnection(ctx, old)
+      const failure = await testConnection(stream, old)
       if (failure) await report(old, failure)
-      else update(old, { result: '测试通过', depleted: false, issue: undefined })
+      else update(old, { result: '测试通过', depleted: false, issue: undefined, balanceIssue: undefined })
       return snapshot({ notice: old.name + ' · ' + status.get(id).result })
     }
-    if (action === 'save') {
-      const row = makeRow(input, old)
+    const edited = action === 'save' ? makeRow(input, old) : undefined
+    let proxy
+    if (edited || action === 'setProxy') {
+      proxy = input.proxy === undefined && edited ? old?.proxy : parseProxy(input.proxy, edited && old?.proxy)
+      if (proxy) {
+        const targets = edited ? [edited] : selected
+        const lookup = connectionLookup(ctx, targets)
+        requireValue(targets.every(row => canRoute(row, lookup(row))),
+          '所选条目包含无法独立选路的导入模型。请选用支持的 HTTP 协议或跟随 DSH 默认设置。')
+      }
+    }
+    if (edited) {
+      const row = edited
       if (row.imported) {
         requireValue(row.provider !== PROVIDER && !row.provider.startsWith(prefix)
           && ctx.llm.listProviders().some(p => p.id === row.provider), '请重新选择 DSH 提供商。')
@@ -320,6 +466,7 @@ export function apply(ctx) {
       } else if (input.key?.trim()) {
         await ctx.credentials.set(keyRef(row), input.key.trim())
       }
+      row.proxy = proxy
       register(row)
       saved = row.id
       rows[old ? index : rows.length] = row
@@ -328,6 +475,8 @@ export function apply(ctx) {
         if (current === old.id) current = row.id
       }
       status.delete(id)
+    } else if (action === 'setProxy') {
+      rows = rows.map(row => ids.has(row.id) ? { ...row, proxy } : row)
     } else if (action === 'delete') {
       removed.push(...selected)
       rows = rows.filter(row => !ids.has(row.id))
@@ -347,7 +496,16 @@ export function apply(ctx) {
 
     if (!rows.some(row => row.id === current && row.enabled)) current = rows.find(row => row.enabled)?.id ?? null
     if (current !== config.current || (action === 'save' && id === current)) pendingSwitch = undefined
+    // 组合批量设置共用一份不可变的密码引用，单独编辑时分离，最后一项移除后清理。
+    if (proxy?.mode === 'custom' && input.proxy?.password) {
+      proxy.ref = 'DSH_API_PROXY_' + randomUUID().replaceAll('-', '').toUpperCase()
+      await ctx.credentials.set(proxy.ref, input.proxy.password)
+    }
+    const stale = new Set(config.rows.map(row => row.proxy?.ref).filter(Boolean))
+    for (const row of rows) stale.delete(row.proxy?.ref)
     persist({ rows, current })
+    for (const ref of stale) await ctx.credentials.unset(ref)
+    if (action === 'setProxy') for (const row of selected) status.delete(row.id)
     for (const row of removed) {
       status.delete(row.id)
       if (row.imported) continue
@@ -356,13 +514,14 @@ export function apply(ctx) {
       await ctx.credentials.unset(keyRef(row))
     }
     route.replace([PROVIDER])
+    if (action === 'setProxy') return snapshot({ notice: '已更新 ' + selected.length + ' 把密钥的代理设置。' })
     return snapshot(saved ? { saved } : {})
   }
 
   // 多个设置窗口同时操作时，将配置变更按到达顺序保存。查询和测试不占用写队列。
   let edits = Promise.resolve()
   registerPanel(ctx, request => {
-    if (['get', 'catalog', 'refresh', 'test', 'balance'].includes(request.action)) return manage(request)
+    if (['get', 'catalog', 'refresh', 'test', 'balance', 'testProxy', 'models'].includes(request.action)) return manage(request)
     const result = edits.then(() => manage(request))
     edits = result.catch(() => {})
     return result

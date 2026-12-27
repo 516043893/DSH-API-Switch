@@ -7,6 +7,7 @@ const noRetry = Object.freeze({
 })
 
 export function failureLabel({ code, status = Number(String(code).match(/^HTTP_(\d+)$/)?.[1]), message = '' }) {
+  if (code === 'PROXY') return '代理异常'
   if (code === 'ABORTED') return '已取消'
   if (code === 'CONTEXT_WINDOW_EXCEEDED' || /context (window|length)|上下文.{0,4}(过长|超限)/i.test(message)) return '上下文超限'
   if (status === 402 || /QUOTA/.test(code) || /insufficient[_ ](balance|quota|credit)|quota.{0,16}(exhausted|exceeded|depleted)|余额不足|额度.{0,4}(不足|用尽|耗尽)|预扣费失败/i.test(message)) return '额度不足'
@@ -23,6 +24,7 @@ export function failureLabel({ code, status = Number(String(code).match(/^HTTP_(
 }
 
 const explanations = {
+  代理异常: '无法使用该代理，请检查连接设置。',
   额度不足: '账户余额或令牌可用额度不足，请检查余额。',
   请求限流: '请求过于频繁，请稍后重试。',
   鉴权失败: '密钥无效或没有访问此模型的权限。',
@@ -107,7 +109,7 @@ function wrapReplay(chunk, row) {
     response: { target: row.provider, model: row.model, native: chunk.replayState.response } } }
 }
 
-export function createRotation(ctx, state) {
+export function createRotation(ctx, state, stream = (_, options) => ctx.llm.stream(options)) {
   async function* rotate(options, queue) {
     const { signal } = options
     // 会话标题等辅助请求不影响主对话的当前站点。
@@ -125,7 +127,7 @@ export function createRotation(ctx, state) {
       let failure
       let usage
       try {
-        for await (const chunk of ctx.llm.stream(dispatchOptions(options, row))) {
+        for await (const chunk of stream(row, dispatchOptions(options, row))) {
           signal?.throwIfAborted()
           if (chunk.type === 'usage') {
             usage = chunk
@@ -171,11 +173,14 @@ export function createRotation(ctx, state) {
         yield end
         return
       }
-      // 传输层或服务端故障只跳过本轮的同站密钥。余额、鉴权和限流仍逐项尝试。
+      // 直连超时不代表同站代理也不可达。代理异常逐把尝试，服务端故障仍跳过整站。
       const failedIndex = index
       if (['请求超时', '连接失败', '服务异常'].includes(label)) {
         const site = siteKey(row)
-        while (index + 1 < queue.length && siteKey(queue[index + 1]) === site) index++
+        while (index + 1 < queue.length && siteKey(queue[index + 1]) === site) {
+          if (label !== '服务异常' && queue[index + 1].proxy?.mode !== row.proxy?.mode) break
+          index++
+        }
       }
       const detail = index === failedIndex ? label : label + '，跳过同站 ' + (index - failedIndex) + ' 项'
       if (!background) await state.failure(row, failure, queue[index + 1], detail)

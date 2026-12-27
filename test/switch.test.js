@@ -176,6 +176,19 @@ test('限流尝试同站下一把密钥，连接、超时和服务器故障整�
   }
 })
 
+test('同站直连失败后尝试自定义代理，代理失败后仍尝试下一把密钥', async () => {
+  const { run, state, calls, streams } = fixture()
+  for (const row of state.rows) row.baseURL = 'https://a.test/v1'
+  state.rows[0].proxy = { mode: 'direct' }
+  state.rows[1].proxy = { mode: 'custom', url: 'http://localhost:8080' }
+  state.rows[2].proxy = { mode: 'custom', url: 'http://localhost:8081' }
+  streams.A = [fail('TRANSPORT')]
+  streams.B = [fail('PROXY')]
+  assert.deepEqual(await run(), [delta, stop])
+  assert.deepEqual(calls, ['A', 'B', 'C'])
+  assert.equal(state.current, 'C')
+})
+
 test('手动切换按原有站内、跨站顺序选择下一把已启用密钥', () => {
   const { state } = fixture()
   const [a, b, c] = state.rows

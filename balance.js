@@ -55,7 +55,9 @@ export async function queryBalance(baseURL, key, type, fetcher = fetch, prices =
       if (!response.ok) return
       const body = await response.json()
       if (!body?.error && body?.success !== false) return body
-    } catch {
+    } catch (error) {
+      // 代理不可达时换接口也无法连通。计价信息为可选项，失败时仍显示原始点数。
+      if (auth && error.failure?.code === 'PROXY') throw error
       // 部分站点会给未开放的接口返回 HTML，继续尝试兼容接口。
     }
   }

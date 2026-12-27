@@ -64,6 +64,11 @@ window.__ModuleLoader__.load({
 .asw .form { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:12px }
 .asw .field { display:flex; flex-direction:column; gap:4px; min-width:0 }
 .asw .wide { grid-column:1/-1 }
+.asw .proxy-form { display:grid; gap:9px; padding:10px 12px; border-radius:10px; background:color-mix(in srgb,var(--accent) 5%,transparent) }
+.asw .proxy-form .form { gap:8px }
+.asw .proxy-form select { min-width:144px }
+.asw .proxy-mark { display:inline-flex; flex:none; align-items:center }
+.asw .name .proxy-mark svg { color:var(--accent) }
 .asw .empty { align-items:center; text-align:center; padding:30px 12px }
 .asw summary { cursor:pointer; font-weight:500 }
 .asw details p { margin-top:6px; font-size:12px }
@@ -74,7 +79,6 @@ window.__ModuleLoader__.load({
 .asw input.search { width:100%; padding-left:30px; color:var(--ink) }
 .asw .tools { gap:7px }
 .asw .tools :is(input,select,button) { height:32px; border-radius:8px; background:transparent; border-color:var(--line) }
-.asw .tools select { padding-inline:6px }
 .asw .tools button.selected { background:var(--hint); color:var(--accent); border-color:transparent }
 .asw .table { border:1px solid var(--line); border-radius:12px; overflow:hidden; font-size:12px; font-variant-numeric:tabular-nums; background:var(--dsw-alias-settings-card-fill) }
 .asw .scroll { max-height:clamp(190px,calc(100dvh - 510px),490px); overflow:auto; scrollbar-width:thin; scroll-padding:38px 0 4px }
@@ -119,7 +123,7 @@ window.__ModuleLoader__.load({
 .asw .reason svg { align-self:center }
 .asw .reason b { flex:none; font-weight:550 }
 .asw .timeline { padding-bottom:4px }
-.asw .timeline summary { display:flex; gap:7px; align-items:center; font-size:12px; list-style:none }
+.asw .timeline summary { padding-right:9px; display:flex; gap:7px; align-items:center; font-size:12px; list-style:none }
 .asw .timeline summary::-webkit-details-marker { display:none }
 .asw .timeline summary svg:last-child { margin-left:auto }
 .asw .timeline[open] summary svg:last-child { transform:rotate(180deg) }
@@ -134,6 +138,41 @@ window.__ModuleLoader__.load({
 .asw .pager { display:flex; gap:6px; align-items:center; justify-content:flex-end; padding:6px 9px; border-top:1px solid var(--edge); color:var(--muted); font-size:12px; flex-wrap:wrap }
 .asw .pager.inner { background:var(--panel) }
 .asw .warn { border-color:var(--alert) }
+
+/* 列表、分页、表单使用同一套箭头。选择框保留原生的键盘和菜单行为。 */
+.asw .select-box { position:relative; display:inline-flex; align-items:center; min-width:0; max-width:100% }
+.asw .select-box select,.asw .select-box .model-trigger { appearance:none; width:100%; padding-inline:10px 31px; text-align:left; text-overflow:ellipsis; overflow:hidden }
+.asw .select-box > svg { position:absolute; right:9px; color:var(--muted); pointer-events:none }
+.asw .select-box:focus-within > svg { color:var(--accent) }
+.asw .fold { border:1px solid var(--edge); border-radius:8px; min-width:0; overflow:hidden }
+.asw .fold summary { display:flex; align-items:center; gap:6px; list-style:none; padding:8px 9px 8px 10px; font-size:12px; user-select:none }
+.asw .fold summary:hover { background:var(--hover) }
+.asw .fold summary::-webkit-details-marker { display:none }
+.asw .fold summary small { font-weight:400 }
+.asw .fold summary .summary-value { margin-left:auto; min-width:0; max-width:55%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.asw .fold summary > svg { color:var(--muted) }
+.asw .fold[open] summary > svg:last-child,.asw .model-trigger[aria-expanded=true] + svg { transform:rotate(180deg) }
+.asw .fold > .form { padding:4px 10px 10px }
+.asw .fold .proxy-form { border-radius:0; background:var(--panel); padding:10px }
+.asw .editor { gap:9px }
+.asw .editor .form { gap:8px 12px }
+.asw .model-field { position:relative; display:grid; gap:4px; min-width:0 }
+.asw .model-field .link { height:auto; padding:0 2px; border:0 }
+.asw .model-row { display:flex; gap:8px; align-items:center; min-width:0 }
+.asw .model-row > :first-child { flex:1; min-width:0 }
+.asw .model-row .model-trigger { background:var(--panel) }
+.asw .model-row .model-trigger[aria-expanded=true] { border-color:var(--accent) }
+.asw .model-row > button { color:var(--accent); background:var(--hint); display:inline-flex; align-items:center; justify-content:center; gap:5px; padding-inline:10px }
+.asw .model-menu { position:absolute; top:calc(100% + 4px); inset-inline:0; z-index:2; border:1px solid var(--edge); background:var(--dsw-alias-settings-card-fill); padding:7px; border-radius:9px; box-shadow:0 6px 20px rgb(0 0 0 / .14); min-width:0 }
+.asw .model-menu.above { top:auto; bottom:35px }
+.asw .model-menu .search-box { min-width:0; margin-bottom:4px }
+.asw .model-menu input.search:focus { outline:0; border-color:var(--accent) }
+.asw .model-options { max-height:158px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin }
+.asw .model-options [role=option] { display:flex; align-items:center; gap:6px; padding:6px 9px; cursor:pointer; border-radius:5px; font-size:12px }
+.asw .model-options [role=option]:hover,.asw .model-options .highlight { background:var(--hover) }
+.asw .model-options [aria-selected=true] { color:var(--accent); background:var(--hint); font-weight:550 }
+.asw .model-options [role=option] svg { margin-left:auto }
+.asw .model-options .sub { padding:9px; text-align:center }
 .asw .listHint { font-size:11px; color:var(--muted); display:flex; align-items:center; gap:5px; flex-wrap:wrap }
 @container (max-width:505px) {
   .asw .tr { grid-template-columns:var(--pick, ) 18px [main] minmax(0,1fr) 82px 65px 24px; column-gap:4px; padding:0 5px }
@@ -144,7 +183,7 @@ window.__ModuleLoader__.load({
   .asw .stats button { gap:5px }
   .asw .tools { gap:5px }
   .asw .tools .search-box { flex-basis:100% }
-  .asw .tools select { margin-right:auto }
+  .asw .tools .select-box { margin-right:auto }
 }
 @container (max-width:390px) {
   .asw .position,.asw .stat-icon,.asw .state:before,.asw .heading .locate span span { display:none }
@@ -161,10 +200,13 @@ window.__ModuleLoader__.load({
     const clock = time => new Date(time).toLocaleTimeString('zh-CN', { hour12: false })
     const button = (label, onClick, className = '', disabled = false, title = label) =>
       h('button', { type: 'button', onClick, className, disabled, title, 'aria-label': title }, label)
-    const select = (values, value, set, label) => h('select', { value, 'aria-label': label, onChange: e => set(e.target.value) },
-      Object.entries(values).map(([id, label]) => h('option', { key: id, value: id }, label)))
+    const select = (values, value, set, label) => h('span', { className: 'select-box' },
+      h('select', { value, 'aria-label': label, onChange: e => set(e.target.value) },
+        Object.entries(values).map(([id, label]) => h('option', { key: id, value: id }, label))), icon('down', 14))
 
     const paths = {
+      globe: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M2 12h20 M12 2c6 5 6 15 0 20-6-5-6-15 0-20',
+      direct: 'M4 12h16 M14 6l6 6-6 6',
       all: 'M12 3 2 8l10 5 10-5z M2 12l10 5 10-5 M2 16l10 5 10-5',
       good: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M7.5 12l3 3 6-6',
       idle: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 6v6l4 2',
@@ -174,7 +216,7 @@ window.__ModuleLoader__.load({
       search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6',
       target: 'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M12 1v5 M12 18v5 M1 12h5 M18 12h5 M12 11v2',
       check: 'M4 5h16v15H4z M8 12l3 3 5-6',
-      down: 'm5 9 7 7 7-7', up: 'm5 15 7-7 7 7', right: 'm9 5 7 7-7 7',
+      tick: 'm5 12 4 4 10-10', down: 'm5 9 7 7 7-7', up: 'm5 15 7-7 7 7', right: 'm9 5 7 7-7 7',
       history: 'M3 4v6h6 M3 10a9 9 0 1 1 1 7 M12 7v5l4 2',
       plus: 'M12 4v16 M4 12h16', import: 'M12 3v11 M7 9l5 5 5-5 M4 14v6h16v-6',
     }
@@ -183,36 +225,208 @@ window.__ModuleLoader__.load({
     const action = (name, label, onClick, disabled, style = '', title = label) =>
       button(h('span', { className: 'with-icon' }, icon(name), h('span', null, label)), onClick, style, disabled, title)
 
-    function Editor({ draft, set, choices, save, cancel, busy }) {
+    const proxyModes = { default: '跟随 DSH 默认设置', direct: '强制直连', custom: '自定义代理' }
+    const proxyTitle = proxy => proxy?.mode === 'custom' ? '代理 · ' + proxy.url : proxyModes[proxy?.mode ?? 'default']
+
+    function ProxyMark({ proxy }) {
+      if (!proxy || proxy.mode === 'default') return null
+      const title = proxyTitle(proxy)
+      return h('span', { className: 'proxy-mark', role: 'img', title, 'aria-label': title },
+        icon(proxy.mode === 'custom' ? 'globe' : 'direct', 14))
+    }
+
+    function ProxyEditor({ draft, set, call, busy }) {
+      const proxy = draft.proxy ?? { mode: 'default' }
+      const [checking, setChecking] = useState(false)
+      const [feedback, setFeedback] = useState(null)
+      function change(fields) {
+        setFeedback(null)
+        set({ ...draft, proxy: { ...proxy, ...fields } })
+      }
+      const field = (name, label, placeholder, type = 'text') => h('label', { className: 'field' }, label,
+        h('input', { type, value: proxy[name] ?? '', placeholder, spellCheck: false, disabled: checking,
+          autoComplete: type === 'password' ? 'new-password' : 'off',
+          onChange: e => change({ [name]: e.target.value }) }))
+      async function check() {
+        setChecking(true)
+        setFeedback(null)
+        try {
+          const reply = await call({ action: 'testProxy', proxy, id: draft.id, ids: draft.ids,
+            provider: draft.imported ? draft.provider : undefined, baseURL: draft.imported ? undefined : draft.baseURL })
+          setFeedback(reply)
+        } catch { setFeedback({ error: '无法连接插件，请稍后重试。' }) }
+        finally { setChecking(false) }
+      }
+      return h('div', { className: 'proxy-form' },
+        h('div', { className: 'bar split' },
+          h('label', { className: 'bar' }, draft.ids ? icon('globe') : null, draft.ids ? '代理设置' : '网络模式',
+            select(proxyModes, proxy.mode, mode => change({ mode }), '代理设置')),
+          proxy.mode === 'custom' && button(checking ? '测试中…' : '测试代理', check, 'link', checking || busy)),
+        proxy.mode === 'custom' && h('div', { className: 'form' },
+          h('div', { className: 'wide' }, field('url', '代理地址', 'http://127.0.0.1:7890', 'url')),
+          field('username', '代理用户名', '可选'),
+          field('password', '代理密码', proxy.hasPassword ? '留空保留原密码' : '可选，由 DSH 保存', 'password'),
+          proxy.hasPassword && !proxy.password && h('label', { className: 'bar wide' },
+            h('input', { type: 'checkbox', checked: !!proxy.clearPassword,
+              onChange: e => change({ clearPassword: e.target.checked }) }), '清除已保存的代理密码')),
+        proxy.mode === 'custom' && text((draft.ids ? '仅测试首个选中站点。' : '') +
+          '测试不发送 API Key。请使用可信的 HTTP 或 HTTPS 代理。'),
+        proxy.mode === 'direct' && text('所选密钥的请求将绕过 DSH 默认代理。'),
+        feedback && h('small', { role: 'status', className: feedback.error ? 'error' : 'ok' }, feedback.error || feedback.notice))
+    }
+
+
+    function ModelPicker({ draft, source, call, setModel, busy }) {
+      const [models, setModels] = useState([])
+      const [open, setOpen] = useState(false)
+      const [manual, setManual] = useState(false)
+      const [above, setAbove] = useState(false)
+      const [loading, setLoading] = useState(false)
+      const [error, setError] = useState('')
+      const [query, setQuery] = useState('')
+      const [cursor, setCursor] = useState(0)
+      const trigger = useRef(null)
+      const row = useRef(null)
+      const list = useRef(null)
+      const version = useRef(0)
+      const matches = models.filter(name => name.toLowerCase().includes(query.trim().toLowerCase()))
+
+      // 地址、密钥或代理改变后丢弃旧列表和迟到的响应，保留用户已经填写的模型 ID。
+      useEffect(() => {
+        version.current++
+        setModels(source?.models ?? [])
+        setLoading(false)
+        setError('')
+        setOpen(false)
+      }, [source, draft.baseURL, draft.api, draft.key, draft.proxy])
+      useEffect(() => {
+        if (open) list.current?.children[cursor]?.scrollIntoView({ block: 'nearest' })
+      }, [open, cursor, query])
+
+      function show(items) {
+        // 靠近设置窗口底部时向上打开，避免展开列表把保存按钮推到屏幕外。
+        const rect = row.current.getBoundingClientRect()
+        setAbove(rect.bottom + 255 > window.innerHeight && rect.top > 255)
+        setQuery('')
+        setCursor(Math.max(0, items.indexOf(draft.model)))
+        setManual(false)
+        setOpen(true)
+      }
+      async function load() {
+        const ticket = ++version.current
+        setLoading(true)
+        setOpen(false)
+        setError('')
+        const { id, provider, imported, baseURL, api, key, proxy } = draft
+        try {
+          const reply = await call({ action: 'models', id, provider: imported ? provider : undefined, baseURL, api, key, proxy })
+          if (ticket !== version.current) return
+          if (reply.error) {
+            setError(reply.error)
+            setManual(true)
+          } else {
+            setModels(reply.models)
+            show(reply.models)
+          }
+        } catch {
+          if (ticket === version.current) setError('无法连接插件，请稍后再试。')
+        } finally {
+          if (ticket === version.current) setLoading(false)
+        }
+      }
+      function close() {
+        setOpen(false)
+        trigger.current?.focus()
+      }
+      function pick(value) {
+        setModel(value)
+        setError('')
+        close()
+      }
+      function onKey(e) {
+        if (e.nativeEvent.isComposing) return
+        if (e.key === 'Escape') close()
+        else if (e.key === 'ArrowDown') setCursor(Math.min(cursor + 1, Math.max(0, matches.length - 1)))
+        else if (e.key === 'ArrowUp') setCursor(Math.max(0, cursor - 1))
+        else if (e.key === 'Enter' && matches[cursor]) pick(matches[cursor])
+        else return
+        e.stopPropagation()
+        e.preventDefault()
+      }
+      return h('div', { className: 'model-field', onBlur: e => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false)
+      } },
+        h('div', { className: 'bar split' },
+          h('span', { className: 'bar' }, '模型', !!models.length && h('small', null, models.length + ' 个可选')),
+          button(manual ? '列表选择' : '手动输入', () => {
+            setOpen(false)
+            setError('')
+            setManual(!manual)
+          }, 'link', loading)),
+        h('div', { className: 'model-row', ref: row },
+          manual ? h('input', { 'aria-label': '模型 ID', value: draft.model ?? '', spellCheck: false, autoFocus: true,
+            placeholder: '输入模型 ID，例如 deepseek-v4-pro', onChange: e => { setModel(e.target.value); setError('') } }) :
+            h('span', { className: 'select-box' },
+              h('button', { type: 'button', ref: trigger, className: 'model-trigger' + (!draft.model ? ' sub' : ''),
+                'aria-label': '选择模型', 'aria-expanded': open, 'aria-haspopup': 'listbox', title: draft.model || '选择模型',
+                disabled: loading || busy, onClick: () => open ? close() : models.length ? show(models) : load() },
+              draft.model || '请选择模型'), icon('down', 14)),
+          h('button', { type: 'button', disabled: loading || busy, onClick: load },
+            icon('refresh', 14), loading ? '获取中…' : models.length ? '刷新模型' : '获取模型')),
+        error && h('small', { className: 'error', role: 'alert' }, error),
+        open && h('div', { className: 'model-menu' + (above ? ' above' : '') },
+          h('div', { className: 'search-box' }, icon('search', 14),
+            h('input', { className: 'search', autoFocus: true, role: 'combobox', 'aria-label': '搜索模型',
+              placeholder: '搜索模型', value: query, spellCheck: false, 'aria-expanded': true, 'aria-controls': 'asw-models',
+              'aria-activedescendant': matches.length ? 'asw-option-' + cursor : undefined,
+              onKeyDown: onKey, onChange: e => { setQuery(e.target.value); setCursor(0) } })),
+          h('div', { className: 'model-options', role: 'listbox', 'aria-label': '模型列表', id: 'asw-models', ref: list },
+            matches.length ? matches.map((name, i) => h('div', { role: 'option', key: name, id: 'asw-option-' + i,
+              className: i === cursor ? 'highlight' : '', 'aria-selected': name === draft.model,
+              onMouseDown: e => e.preventDefault(), onClick: () => pick(name) }, name, name === draft.model && icon('tick', 15))) :
+              text('未找到匹配模型，可以切换到手动输入。'))))
+    }
+
+    function Editor({ draft, set, choices, save, cancel, busy, call }) {
+      const proxyEditor = h(ProxyEditor, { draft, set, call, busy, key: draft.provider || draft.baseURL })
+      if (draft.ids) return h('div', { className: 'card' },
+        h('h3', null, '批量设置代理 · ' + draft.ids.length + ' 把密钥'),
+        text('保存后覆盖所选密钥的代理设置。选择「跟随 DSH 默认设置」可批量清除。'),
+        proxyEditor,
+        bar(button('应用到 ' + draft.ids.length + ' 把密钥', save, 'primary', busy), button('取消', cancel, '', busy)))
       const change = field => value => set({ ...draft, [field]: value })
       const field = (label, input, wide) => h('label', { className: 'field' + (wide ? ' wide' : '') }, label, input)
       const input = (key, placeholder, type = 'text') => h('input', {
         type, placeholder, value: draft[key] ?? '', autoComplete: type === 'password' ? 'new-password' : 'off',
         spellCheck: false, onChange: e => change(key)(e.target.value),
       })
-      const source = choices.find(c => c.provider === draft.provider)
+      const source = draft.imported && !draft.id ? choices.find(c => c.provider === draft.provider) : undefined
       const choose = provider => {
         const item = choices.find(c => c.provider === provider)
         set({ ...draft, provider, name: item.name, model: item.models[0] })
       }
-      return h('div', { className: 'card' },
+      return h('div', { className: 'card editor' },
         h('h3', null, draft.id ? '编辑密钥' : draft.imported ? '从 DSH 导入' : '添加站点或密钥'),
         h('div', { className: 'form' },
           draft.imported && (draft.id ? text('来自 DSH · ' + draft.provider) :
             field('DSH 提供商', select(Object.fromEntries(choices.map(c => [c.provider, c.name + ' · ' + c.provider])), draft.provider, choose), true)),
-          field('名称 / 备注', input('name', '例如 主站')),
-          field('实际模型 ID', source && !draft.id
-            ? select(Object.fromEntries(source.models.map(m => [m, m])), draft.model, change('model'))
-            : input('model', '例如 deepseek-v4-pro')),
-          !draft.imported && field('基础 URL', input('baseURL', 'https://example.com/v1', 'url'), true),
+          field('名称 / 备注', input('name', '例如 主站'), true),
+          !draft.imported && field('基础 URL', input('baseURL', 'https://example.com/v1（省略 /chat/completions）', 'url'), true),
           !draft.imported && field('API 协议', select(protocols, draft.api, change('api'))),
-          !draft.imported && field('API Key', input('key', draft.id ? '留空保留原密钥' : '仅由 DSH 保存', 'password')),
+          !draft.imported && field('API Key', input('key', draft.id ? '留空保留原密钥' : '仅由 DSH 保存', 'password'))),
+        h('details', { className: 'fold' },
+          h('summary', null, icon('globe', 14), '代理设置', h('small', null, '选填'),
+            h('small', { className: 'summary-value' }, draft.proxy?.mode === 'custom' ? draft.proxy.url || '自定义代理' : proxyTitle(draft.proxy)),
+            icon('down', 14)), proxyEditor),
+        h(ModelPicker, { draft, source, call, setModel: change('model'), busy }),
+        h('div', { className: 'form' },
           field('余额查询', select(balances, draft.balance, change('balance'))),
           !draft.imported && h('label', { className: 'bar' },
             h('input', { type: 'checkbox', checked: !!draft.image, onChange: e => change('image')(e.target.checked) }), '支持图片输入')),
-        !draft.imported && h('details', null, h('summary', null, '模型参数'),
+        !draft.imported && h('details', { className: 'fold' },
+          h('summary', null, '高级模型参数', h('small', { className: 'summary-value' }, '上下文长度与最大输出'), icon('down', 14)),
           h('div', { className: 'form' }, field('上下文长度', input('context', '', 'number')), field('最大输出', input('output', '', 'number')))),
-        text(draft.imported ? '使用 DSH 原有地址和凭据。删除此条目不会影响原配置。' : '填写 API 基础地址，省略 /chat/completions 等请求路径。'),
+        draft.imported && text('使用 DSH 原有地址和凭据。删除此条目不会影响原配置。'),
         bar(button(draft.imported && !draft.id ? '确认导入' : '保存', save, 'primary', busy),
           button('取消', cancel, '', busy)))
     }
@@ -241,7 +455,7 @@ window.__ModuleLoader__.load({
     }
 
     const tags = {
-      额度不足: '耗尽', 鉴权失败: '失效', 请求限流: '限流', 请求超时: '超时', 连接失败: '离线',
+      代理异常: '代理异常', 额度不足: '耗尽', 鉴权失败: '失效', 请求限流: '限流', 请求超时: '超时', 连接失败: '离线',
       服务异常: '故障', 模型或地址不可用: '不支持', 原配置已移除: '已移除', 空响应: '空响应', 上下文超限: '超限', 断流: '断流',
     }
     const tone = (kind, result) => kind === 'empty' ? 'empty-quota' :
@@ -457,6 +671,11 @@ window.__ModuleLoader__.load({
         })
       }
       function save() {
+        if (draft.ids) return run('setProxy', draft, () => {
+          setDraft(null)
+          setSelected(new Set())
+          setBatchMode(false)
+        })
         run('save', draft, result => {
           setDraft(null)
           const row = result.rows.find(r => r.id === result.saved)
@@ -494,6 +713,7 @@ window.__ModuleLoader__.load({
         return bar(
           button(prefix + '启用', () => batch('enable', list), '', !!busy || list.every(r => r.enabled)),
           button(prefix + '停用', () => batch('disable', list), '', !!busy || list.every(r => !r.enabled)),
+          button('设置代理', () => edit({ ids: ids(list), proxy: { mode: 'custom' } }), '', !!busy),
           button('刷新余额', () => refresh(list), '', refreshing || list.every(r => r.balance === 'off')),
           button('删除', () => remove(list), 'danger', !!busy))
       }
@@ -512,7 +732,7 @@ window.__ModuleLoader__.load({
         return h('div', { className: 'actions' },
           site ? text((row.baseURL || row.provider) + ' · 整站操作影响全部 ' + countKeys(group.rows)) :
             text([row.name, row.model, row.imported ? 'DSH / ' + row.provider : protocols[row.api],
-              state?.result, state?.amount, state?.checked && clock(state.checked)].filter(Boolean).join(' · ')),
+              proxyTitle(row.proxy), state?.result, state?.amount, state?.checked && clock(state.checked)].filter(Boolean).join(' · ')),
           site ? bar(button('＋ 添加密钥', () => add(row), 'primary', !!busy || !row.baseURL,
               row.baseURL ? '在本站添加密钥' : 'DSH 未提供基础地址，请通过添加站点手动填写'), controls(group.rows, true)) :
             bar(row.enabled && id !== data.current && button('设为当前', () => run('select', { id }), 'primary', !!busy),
@@ -538,7 +758,7 @@ window.__ModuleLoader__.load({
             h('span', { className: 'position' }, row.rank),
             h('button', { type: 'button', className: 'name key', title: description,
               onClick: () => setMenu(menu === id ? null : id) },
-              h('b', null, row.keyMask), h('span', { className: 'clip' }, row.name, h('span', { className: 'model' }, ' · ' + row.model)),
+              h('b', null, row.keyMask), h(ProxyMark, { proxy: row.proxy }), h('span', { className: 'clip' }, row.name, h('span', { className: 'model' }, ' · ' + row.model)),
               row.imported && h('small', { className: 'link' }, 'DSH')),
             amount(row),
             h(State, { rows: [row], current: data.current, status: data.status }),
@@ -566,7 +786,8 @@ window.__ModuleLoader__.load({
             check(matches, '选择本站匹配的全部密钥 ' + name),
             h('span', { className: 'position' }, group.rank),
             h('button', { type: 'button', className: 'name', 'aria-expanded': open, title: site, onClick: toggle },
-              icon(open ? 'down' : 'right', 13), h('span', { className: 'clip' }, name)),
+              icon(open ? 'down' : 'right', 13), h('span', { className: 'clip' }, name),
+              !open && matches.length === 1 && h(ProxyMark, { proxy: matches[0].proxy })),
             group.rows.length === 1 && !open ? amount(group.rows[0]) :
               h('span', { className: 'amount quantity', title: '已启用 ' + group.rows.filter(r => r.enabled).length + ' 把' },
               matches.length === group.rows.length ? matches.length + ' 把' : matches.length + ' / ' + group.rows.length + ' 把'),
@@ -595,7 +816,7 @@ window.__ModuleLoader__.load({
         busy && h('div', { role: 'status' }, text(busy + '…'), h('progress', { 'aria-label': busy })),
         error && h('div', { role: 'alert', className: 'error' }, error, !data && button('重试', () => run('get'))),
         notice && !draft && bar(h('span', { role: 'status' }, notice), button('×', () => setNotice(''), 'flat', false, '关闭提示')),
-        draft && h(Editor, { draft, set: setDraft, choices, save, cancel: () => { setDraft(null); setError('') }, busy: !!busy }),
+        draft && h(Editor, { draft, set: setDraft, choices, save, call, cancel: () => { setDraft(null); setError('') }, busy: !!busy }),
         !draft && data && !rows.length && h('div', { className: 'card empty' }, h('h3', null, '尚未添加中转站'),
           text('添加 API 地址和密钥，或直接使用 DSH 中已有的模型。')),
         !draft && !!rows.length && h('div', { className: 'stats', role: 'group', 'aria-label': '状态概览' },
