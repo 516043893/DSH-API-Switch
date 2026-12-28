@@ -33,7 +33,9 @@ async function referenceCatalog(llm) {
   for (const { provider, settingsNs } of entries) {
     try {
       for (const item of await llm.discoverModels(settingsNs, { provider })) {
-        if (!result.has(item.id)) result.set(item.id, modelSpec(item))
+        const spec = modelSpec(item)
+        result.set(provider + '\0' + item.id, spec)
+        if (!result.has(item.id)) result.set(item.id, spec)
       }
     } catch { /* 旧版宿主不一定提供内置规格。 */ }
   }
@@ -59,16 +61,41 @@ export function modelInspector(llm) {
       if (native) fill('DSH', modelSpec(native))
     }
     references ??= referenceCatalog(llm)
-    const reference = (await references).get(model)
+    const catalog = await references
+    const installed = provider && catalog.get(provider + '\0' + model)
+    const reference = installed ?? catalog.get(model)
     if (reference) fill('参考', reference)
-    return { spec, native }
+    return { spec, native, installed }
   }
 }
 
-export function modelEntry(row, original) {
-  const { context, output, image, effort, spec = {} } = row
-  const window = context ?? spec.context ?? 131072
-  const limit = output ?? Math.min(spec.output ?? 8192, window)
+// 手动添加的模型也由 DSH 的 pi-ai 适配器注册。先读当前宿主的配置定义，
+// 没有公开设置服务的宿主才使用已验证的 DSH 适配器默认值。
+export function hostLimits(schema) {
+  const refs = schema?.refs ?? {}
+  const providers = refs[refs[schema?.uid]?.dict?.providers]
+  const fields = refs[providers?.inner]?.dict ?? {}
+  return {
+    context: capacity(refs[fields.defaultContextWindow]?.meta?.default) ?? 1000000,
+    output: capacity(refs[fields.defaultMaxTokens]?.meta?.default) ?? 128000,
+  }
+}
+
+// DSH 原始容量独立于远端目录。覆盖图片或思考能力产生独立路由时也要保留这组值。
+export function dshLimits(row, config, defaults, native) {
+  const model = config?.models?.find(m => m.id === row.model) ?? config?.modelOverrides?.[row.model]
+  const base = row.catalogLimits
+  return {
+    context: capacity(model?.contextWindow, native?.context?.contextWindow, base?.context, config?.defaultContextWindow, defaults.context),
+    output: capacity(model?.maxTokens, native?.defaultMaxTokens, base?.output, config?.defaultMaxTokens, defaults.output),
+  }
+}
+
+export function modelEntry(row, original, dsh) {
+  const { image, effort, spec = {} } = row
+  const automatic = key => row[key + 'Mode'] === 'dsh' ? dsh[key] : spec[key] ?? dsh[key]
+  const window = row.context ?? automatic('context')
+  const limit = row.output ?? Math.min(automatic('output'), window)
   const offered = spec.efforts ?? []
   const enabled = new Set(offered)
   if (effort && effort !== 'auto') enabled.add(effort)

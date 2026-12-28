@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createRotation, dispatchOptions, failureInfo, failureLabel, ordered, PROVIDER, siteKey } from './rotation.js'
 import { queryBalance } from './balance.js'
-import { levels, modelSpec, modelInspector, modelEntry } from './models.js'
+import { levels, modelSpec, modelInspector, modelEntry, hostLimits, dshLimits } from './models.js'
 import { createNetwork } from './proxy.js'
 
 export const name = 'dsh-api-switch'
@@ -126,12 +126,12 @@ function makeRow(input, old) {
   return row
 }
 
-function profile(row, connection) {
+function profile(row, connection, defaults) {
   const { baseURL, api, ref, config } = connection
   const original = config?.models?.find(m => m.id === row.model)
   return {
     displayName: '轮换 · ' + row.name, baseURL, api, apiKeyEnv: ref,
-    models: [modelEntry(row, original)],
+    models: [modelEntry(row, original, dshLimits(row, config, defaults))],
     ...(config?.compat && { compat: config.compat }),
     retryPolicy: { mode: 'normal', maxRetries: 0 },
     streamIdleTimeoutMs: 90000,
@@ -147,7 +147,7 @@ function connectionLookup(ctx, rows) {
     for (const entry of ctx.llm.listConfigurableProviders()) {
       const config = entry.settingsPath.reduce((node, key) => node?.[key], values.get(entry.settingsNs))
       imported.set(entry.provider, {
-        config, pi: entry.settingsNs === 'llm-pi-ai', baseURL: config?.baseURL ?? entry.defaultBaseURL, ref: config?.apiKeyEnv,
+        config, baseURL: config?.baseURL ?? entry.defaultBaseURL, ref: config?.apiKeyEnv,
         api: config?.api ?? ({ openai: 'openai-responses', anthropic: 'anthropic-messages', google: 'google-generative-ai', deepseek: 'openai-completions' })[entry.provider],
         transport: config?.transport,
       })
@@ -240,6 +240,7 @@ export function apply(ctx) {
   catch (error) { if (error.code !== 'ENOENT') throw error }
   const registrations = new Map()
   const inspect = modelInspector(ctx.llm)
+  const defaults = hostLimits(ctx.get('settings')?.describe({ redactSecrets: true }).find(s => s.ns === 'llm-pi-ai')?.schema)
   const status = new Map()
   const network = createNetwork(ctx)
   ctx.effect(() => network.dispose)
@@ -284,7 +285,7 @@ export function apply(ctx) {
     if (row.imported && !row.separate) return withdraw(row.id)
     const connection = lookup(row)
     if (row.imported && !canRegister(connection)) return withdraw(row.id)
-    const next = profile(row, connection)
+    const next = profile(row, connection, defaults)
     const live = registrations.get(row.id)
     if (live) live.replace(next)
     else registrations.set(row.id, ctx.piAiProviders.register(prefix + row.id, next))
@@ -299,29 +300,41 @@ export function apply(ctx) {
   registerAll(config.rows)
   ctx.on('app-boot/config-reload', () => registerAll(config.rows.filter(row => row.separate)))
 
-  // 预览和保存共用同一套判断，切换图片或思考档位时使用的适配器可能变化。
-  async function resolveParams(row, input) {
+  // 兼容旧版只保存数字的条目。切回自动或跟随 DSH 时清掉旧的手填值。
+  function limitFields(input, key, label) {
+    const value = input[key]
+    const modeKey = key + 'Mode'
+    const mode = input[modeKey] ?? (value == null || value === '' ? 'auto' : 'custom')
+    requireValue(['auto', 'dsh', 'custom'].includes(mode), '请选择' + label + '模式。')
+    const n = mode === 'custom' ? Number(value) : null
+    requireValue(n === null || (Number.isSafeInteger(n) && n > 0), label + '应为正整数。')
+    return { [modeKey]: mode, [key]: n }
+  }
+
+  async function inspectLimits(row, remote, lookup) {
     const provider = row.imported ? row.provider : undefined
+    const { spec, native, installed } = await inspect(provider, row.model, remote)
+    const catalogLimits = installed ? modelSpec({ context: installed.context, output: installed.output }) : null
+    const dsh = dshLimits({ ...row, catalogLimits }, row.imported ? lookup(row).config : undefined, defaults, native)
+    return { spec, native, dsh, catalogLimits }
+  }
+
+  async function parameters(row, input, lookup) {
     const remote = modelSpec(input.remote)
-    const { spec, native } = await inspect(provider, row.model, remote)
+    const { spec, native, dsh, catalogLimits } = await inspectLimits(row, remote, lookup)
     const effort = input.effort ?? 'auto'
     requireValue(effort === 'auto' || levels.includes(effort), '请选择思考强度。')
-    const number = value => value == null || value === '' ? null : Number(value)
-    const next = { ...row, spec, remote, context: number(input.context), output: number(input.output),
+    const next = { ...row, spec, remote, catalogLimits,
+      ...limitFields(input, 'context', '上下文长度'), ...limitFields(input, 'output', '最大输出 Token'),
       image: typeof input.image === 'boolean' ? input.image : null, effort }
-    const entry = modelEntry(next)
+    const entry = modelEntry(next, null, dsh)
     if (row.imported) {
       const original = modelSpec(native)
       next.separate = !native || entry.input.includes('image') !== !!original.image ||
         (effort !== 'auto' && !(original.efforts ?? ['off']).includes(effort)) ||
-        ((next.context ?? remote.context) != null && entry.contextWindow !== original.context) ||
+        (next.contextMode !== 'dsh' && entry.contextWindow !== original.context) ||
         (!!remote.efforts && JSON.stringify(remote.efforts) !== JSON.stringify(original.efforts))
     }
-    return { next, entry }
-  }
-
-  async function parameters(row, input, lookup) {
-    const { next, entry } = await resolveParams(row, input)
     requireValue(Number.isSafeInteger(entry.contextWindow) && Number.isSafeInteger(entry.maxTokens) &&
       entry.maxTokens > 0 && entry.contextWindow >= entry.maxTokens, '上下文长度和最大输出应为正整数，最大输出不能超过上下文长度。')
     requireValue(!next.separate || canRegister(lookup(row)), '原提供商没有可复用的 HTTP 协议、地址或凭据。请使用「添加站点」配置该模型。')
@@ -329,7 +342,10 @@ export function apply(ctx) {
   }
   function target(row, lookup) {
     if (!row.imported) return row
-    return { ...row, baseURL: lookup(row).baseURL, originalProvider: row.provider,
+    const { baseURL, config } = lookup(row)
+    // 原模型没有显式 maxTokens 时，resolveModelInfo 不包含提供商的默认输出值。
+    const dshOutput = !row.separate ? dshLimits(row, config, defaults).output : undefined
+    return { ...row, baseURL, dshOutput, originalProvider: row.provider,
       provider: row.separate ? prefix + row.id : row.provider }
   }
   function remember(row) {
@@ -501,24 +517,20 @@ export function apply(ctx) {
     const old = rows[index]
     if (action === 'inspect') {
       const { provider, model } = input
-      const row = { provider, model, imported: !!provider }
-      const { next, entry } = await resolveParams(row, input)
-      const { spec } = next
-      // 只在面板预览默认值，保存时仍让宿主按当前会话和提供商配置决定上限。
-      if (!spec.output) {
-        if (!row.imported || next.separate) {
-          spec.output = entry.maxTokens
-          spec.sources.output = '插件默认'
-        } else {
-          const { config, pi } = connectionLookup(ctx, [row])(row)
-          const limit = config?.defaultMaxTokens ?? (pi ? 128000 : undefined)
-          if (limit) {
-            spec.output = limit
-            spec.sources.output = 'DSH 默认'
+      const targets = input.ids ? selected : [{ provider, model, remote: input.remote, imported: !!provider }]
+      const lookup = connectionLookup(ctx, targets)
+      const items = await Promise.all(targets.map(async row => {
+        const { spec, dsh } = await inspectLimits(row, row.remote, lookup)
+        // 预览补全兜底值，保存的始终是模式。批量操作不能把首项的容量复制给其他条目。
+        for (const key of ['context', 'output']) {
+          if (!spec[key]) {
+            spec[key] = dsh[key]
+            spec.sources[key] = 'DSH 默认'
           }
         }
-      }
-      return { spec }
+        return input.ids ? { id: row.id, name: row.name, model: row.model, spec, dsh } : { spec, dsh }
+      }))
+      return input.ids ? { items } : items[0]
     }
     if (action === 'models') {
       const result = await listModels(input, old)
@@ -578,7 +590,11 @@ export function apply(ctx) {
     } else if (action === 'setParams') {
       const lookup = connectionLookup(ctx, selected)
       // 先逐项验证整批参数，再替换运行时路由，避免只应用了一半。
-      const changed = await Promise.all(selected.map(row => parameters(row, { ...row, ...input.params, remote: row.remote }, lookup)))
+      const patch = { ...input.params }
+      for (const key of ['context', 'output']) {
+        if (key in patch && !(key + 'Mode' in patch)) patch[key + 'Mode'] = patch[key] == null ? 'auto' : 'custom'
+      }
+      const changed = await Promise.all(selected.map(row => parameters(row, { ...row, ...patch, remote: row.remote }, lookup)))
       const byId = new Map(changed.map(row => [row.id, row]))
       for (const row of changed) register(row, lookup)
       rows = rows.map(row => byId.get(row.id) ?? row)

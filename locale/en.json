@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "API switch",
-    "description": "Merge endpoint and DSH models, detect limits, and configure reasoning and image input per key or in bulk. Select 自动轮换 to switch on quota and connection errors. Optionally set proxies per key or in bulk, check balances and view error details. The panel is in Chinese."
+    "description": "Merge endpoint and DSH models. Detect context and output limits, follow DSH values, or set custom limits per key or in bulk. Configure reasoning, image input and proxies. Select 自动轮换 to switch on quota and connection errors. The panel is in Chinese."
   }
 }

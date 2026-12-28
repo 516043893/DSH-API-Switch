@@ -438,7 +438,8 @@ test('没有站点参数时只用同名的 DSH 内置规格作参考', hostOptio
   assert.ok(known.spec?.context > 0 && known.spec?.output > 0)
   assert.equal(known.spec.sources.context, '参考')
   const unknown = await rpc('inspect', { model: 'gpt-4.1-my-special-route' })
-  assert.equal(unknown.spec.context, undefined)
+  assert.equal(unknown.spec.sources.context, 'DSH 默认')
+  assert.equal(unknown.spec.context, 1000000)
 })
 
 test('DSH 实际发送图片仅使用图文路由，跟随会话和关闭思考分别生效', hostOptions, async t => {
@@ -513,7 +514,7 @@ test('导入已有模型时保留协议档位映射，单独测试也使用指�
   assert.ok(!ctx.llm.listProviders().some(p => p.id.startsWith('asw-')))
 })
 
-test('输出留空显示 DSH 实际默认值，预览不覆盖会话上限，独立路由显示插件默认值', hostOptions, async t => {
+test('输出留空显示 DSH 实际默认值，预览不覆盖会话上限，独立路由也使用 DSH 兜底', hostOptions, async t => {
   const { ctx, rpc } = await host(t)
   const native = { apiKeyEnv: 'NATIVE_KEY', api: 'openai-completions', baseURL: 'https://relay.test/v1',
     models: [{ id: 'local', input: ['text', 'image'] }, { id: 'explicit', maxTokens: 6000 }] }
@@ -529,8 +530,8 @@ test('输出留空显示 DSH 实际默认值，预览不覆盖会话上限，独
   assert.deepEqual(await preview({ provider: 'smaller' }), ['DSH 默认', 32000])
   assert.deepEqual(await preview({ model: 'explicit' }), ['DSH', 6000])
   assert.deepEqual(await preview({ remote: { output: 4096 } }), ['站点', 4096])
-  assert.deepEqual(await preview({ model: 'remote-only' }), ['插件默认', 8192])
-  assert.deepEqual(await preview({ image: false }), ['插件默认', 8192])
+  assert.deepEqual(await preview({ model: 'remote-only' }), ['DSH 默认', 128000])
+  assert.deepEqual(await preview({ image: false }), ['DSH 默认', 128000])
   const saved = await rpc('save', { ...draft, name: '使用默认' })
   assert.equal(saved.rows[0].output, null)
   assert.equal(saved.rows[0].spec.output, undefined)
@@ -540,11 +541,102 @@ test('输出留空显示 DSH 实际默认值，预览不覆盖会话上限，独
     sent.push(body.max_completion_tokens ?? body.max_tokens)
     return Response.json({ error: { message: 'quota' } }, { status: 402 })
   })
-  for (const maxTokens of [undefined, 32768]) {
+  for (const maxTokens of [undefined, 32768, 256000]) {
     const signal = new AbortController().signal
     const call = await ctx.llm.prepareCall({ provider: PROVIDER, model: MODEL, maxTokens }, signal)
     const messages = [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }]
     await Array.fromAsync(call.stream({ ...call.config, signal, messages }))
   }
-  assert.deepEqual(sent, [128000, 32768])
+  assert.deepEqual(sent, [128000, 32768, 128000])
+})
+
+test('上下文和输出分别选择站点自动值、DSH 原值和自定义，切回后实际请求同步', hostOptions, async t => {
+  const { ctx, rpc } = await host(t)
+  const native = { apiKeyEnv: 'NATIVE_KEY', api: 'openai-completions', baseURL: 'https://dual.test/v1',
+    models: [{ id: 'local', contextWindow: 200000, maxTokens: 24000 }] }
+  ctx.piAiProviders.register('dual', native)
+  ctx.provide('settings', { configure: () => () => {}, describe: () => [{ ns: 'llm-pi-ai', value: { providers: { dual: native } } }] })
+  const input = { name: '双模式', model: 'local', provider: 'dual', remote: { context: 560000, output: 160000 } }
+  const preview = await rpc('inspect', input)
+  assert.deepEqual([preview.spec.context, preview.spec.output], [560000, 160000])
+  assert.deepEqual(preview.dsh, { context: 200000, output: 24000 })
+  const hits = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const body = JSON.parse(init?.body ?? await url.text())
+    hits.push(body.max_completion_tokens ?? body.max_tokens)
+    return Response.json({ error: { message: 'quota' } }, { status: 402 })
+  })
+  let saved
+  async function send(fields) {
+    const result = await rpc('save', { ...(saved ?? input), ...fields })
+    assert.ok(result.rows, result.error)
+    saved = result.rows[0]
+    const signal = new AbortController().signal
+    const call = await ctx.llm.prepareCall({ provider: PROVIDER, model: MODEL }, signal)
+    const messages = [{ role: 'user', content: [{ type: 'text', text: 'test' }] }]
+    await Array.fromAsync(call.stream({ ...call.config, signal, messages }))
+    return (await ctx.llm.resolveModelInfo(PROVIDER, MODEL)).context.contextWindow
+  }
+  assert.equal(await send({ contextMode: 'auto', outputMode: 'auto' }), 560000)
+  assert.equal(await send({ outputMode: 'dsh' }), 560000)
+  assert.equal(await send({ contextMode: 'dsh', outputMode: 'auto' }), 200000)
+  assert.equal(await send({ contextMode: 'custom', context: 48000, outputMode: 'custom', output: 12345 }), 48000)
+  assert.equal(await send({ contextMode: 'dsh', outputMode: 'dsh' }), 200000)
+  assert.equal(saved.separate, false)
+  assert.equal(saved.context, null)
+  assert.equal(saved.output, null)
+  assert.deepEqual(hits, [160000, 24000, 160000, 12345, 24000])
+})
+
+test('未知手动模型使用 DSH 默认容量，明确的旧版手填值会保留', hostOptions, async t => {
+  const { ctx, rpc } = await host(t)
+  const draft = { name: '新站', key: 'mock', api: 'openai-completions', baseURL: 'https://relay.test/v1', model: 'no-limits' }
+  const preview = await rpc('inspect', draft)
+  assert.deepEqual(preview.dsh, { context: 1000000, output: 128000 })
+  assert.equal(preview.spec.sources.output, 'DSH 默认')
+  const a = (await rpc('save', draft)).rows[0]
+  const read = async () => {
+    const info = await ctx.llm.resolveModelInfo(a.provider, a.model)
+    return [info.context.contextWindow, info.defaultMaxTokens]
+  }
+  assert.deepEqual(await read(), [1000000, 128000])
+  const legacy = await rpc('save', { id: a.id, ...draft, context: 131072, output: 8192 })
+  assert.equal(legacy.rows[0].outputMode, 'custom')
+  assert.deepEqual(await read(), [131072, 8192])
+  await rpc('setParams', { ids: [a.id], params: { outputMode: 'dsh' } })
+  assert.deepEqual(await read(), [131072, 128000])
+  const error = await rpc('setParams', { ids: [a.id], params: { outputMode: 'custom', output: '' } })
+  assert.match(error.error, /最大输出/)
+  assert.deepEqual(await read(), [131072, 128000])
+})
+
+test('批量预览和切换按每个提供商的实际容量解析，不覆盖未选字段', hostOptions, async t => {
+  const { ctx, rpc } = await host(t)
+  const providers = {}
+  const ids = []
+  ctx.provide('settings', { configure: () => () => {}, describe: () => [{ ns: 'llm-pi-ai', value: { providers } }] })
+  for (const [provider, window, limit] of [['small', 64000, 12000], ['large', 300000, 96000]]) {
+    providers[provider] = { apiKeyEnv: 'NATIVE_KEY', api: 'openai-completions', baseURL: 'https://relay.test/v1',
+      defaultContextWindow: window, defaultMaxTokens: limit, models: [{ id: 'configured' }] }
+    ctx.piAiProviders.register(provider, providers[provider])
+    const result = await rpc('save', { provider, name: provider, model: 'remote-only', remote: { context: 500000, output: 200000 } })
+    ids.push(result.saved)
+  }
+  const preview = await rpc('inspect', { ids })
+  assert.deepEqual(preview.items?.map(r => r.dsh), [{ context: 64000, output: 12000 }, { context: 300000, output: 96000 }])
+  const limits = () => Promise.all(ids.map(async id => {
+    const info = await ctx.llm.resolveModelInfo('asw-' + id, 'remote-only')
+    return [info.context.contextWindow, info.defaultMaxTokens]
+  }))
+  await rpc('setParams', { ids, params: { outputMode: 'dsh' } })
+  assert.deepEqual(await limits(), [[500000, 12000], [500000, 96000]])
+  await rpc('setParams', { ids, params: { contextMode: 'dsh' } })
+  assert.deepEqual(await limits(), [[64000, 12000], [300000, 96000]])
+  await rpc('setParams', { ids, params: { outputMode: 'custom', output: 2000 } })
+  assert.deepEqual(await limits(), [[64000, 2000], [300000, 2000]])
+  const bad = await rpc('setParams', { ids, params: { outputMode: 'custom', output: 75000 } })
+  assert.match(bad.error, /上下文/)
+  assert.deepEqual(await limits(), [[64000, 2000], [300000, 2000]])
+  await rpc('setParams', { ids, params: { outputMode: 'auto', contextMode: 'auto' } })
+  assert.deepEqual(await limits(), [[500000, 200000], [500000, 200000]])
 })

@@ -102,7 +102,11 @@ export function dispatchOptions(options, row) {
   })
   const requested = row.effort && row.effort !== 'auto' ? row.effort : options.reasoningEffort
   const reasoningEffort = requested === 'off' && !row.info?.reasoning ? undefined : requested
-  const cap = row.output ?? (row.imported && !row.separate ? row.remote?.output : undefined) ?? row.info?.defaultMaxTokens
+  // 原模型的 DSH 参数可能已更新，只复用保存的站点值或参考规格。
+  const nativeAuto = row.imported && !row.separate && row.outputMode !== 'dsh'
+  const reference = row.spec?.sources?.output === '参考' ? row.spec.output : undefined
+  const output = row.output ?? (nativeAuto ? row.remote?.output ?? reference : undefined) ?? row.info?.defaultMaxTokens ?? row.dshOutput
+  const cap = output && Math.min(output, row.info?.context?.contextWindow ?? output)
   const maxTokens = cap && options.maxTokens ? Math.min(cap, options.maxTokens) : cap ?? options.maxTokens
   return { ...options, messages, provider: row.provider, model: row.model, reasoningEffort, maxTokens }
 }

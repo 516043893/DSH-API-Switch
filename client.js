@@ -162,10 +162,26 @@ window.__ModuleLoader__.load({
 .asw .params .form { grid-template-columns:repeat(2,minmax(0,1fr)) }
 .asw .params .field small { font-size:11px }
 .asw .params .note { padding:0 10px 9px; font-size:11px; color:var(--muted) }
-.asw .params .note button,.asw .params .field button { padding:0; height:auto; border:0; font-size:11px }
+.asw .params .note button { padding:0; height:auto; border:0; font-size:11px }
 .asw .params input::placeholder { color:var(--muted); opacity:1 }
-.asw .params .field input { font-variant-numeric:tabular-nums }
-@container (max-width:370px) {
+.asw .params .field :is(input,select) { font-variant-numeric:tabular-nums }
+.asw .limits-list { margin-top:10px; font-size:12px }
+.asw .limits-list .limits-scroll { max-height:188px; overflow:auto; scrollbar-width:thin }
+.asw .limits-list table { width:100%; border-collapse:collapse; font-size:11px; line-height:1.5; font-variant-numeric:tabular-nums }
+.asw .limits-list :is(th,td) { text-align:right; padding:5px 8px; border-top:1px solid var(--line); white-space:nowrap }
+.asw .limits-list th { color:var(--muted); font-weight:500; position:sticky; top:0; background:var(--panel) }
+.asw .limits-list :is(th,td):first-child { text-align:left; max-width:155px; text-overflow:ellipsis; overflow:hidden }
+.asw .limits-list td small { display:block; overflow:hidden; text-overflow:ellipsis; font-size:11px }
+@container (max-width:455px) {
+  .asw .limits-list thead { display:none }
+  .asw .limits-list :is(table,tbody,tr) { display:block }
+  .asw .limits-list td:first-child { display:block; max-width:none; padding-bottom:2px }
+  .asw .limits-list td small { display:inline; margin-left:6px }
+  .asw .limits-list td[data-label] { display:flex; justify-content:space-between; padding-block:2px; border:0 }
+  .asw .limits-list td[data-label]::before { content:attr(data-label); color:var(--muted) }
+  .asw .limits-list td:last-child { padding-bottom:6px }
+}
+@container (max-width:405px) {
   .asw .params .form { grid-template-columns:1fr }
   .asw .params .summary-value span:last-child { display:none }
 }
@@ -409,27 +425,45 @@ window.__ModuleLoader__.load({
     }
 
     const efforts = { auto: '跟随会话', off: '关闭', minimal: '极低', low: '低', medium: '中', high: '高', xhigh: '超高', max: '最大' }
-    const automatic = { image: null, effort: 'auto', context: null, output: null }
+    const automatic = { image: null, effort: 'auto', contextMode: 'auto', outputMode: 'auto', context: null, output: null }
+    function forNewModel(draft) {
+      return { ...automatic, contextMode: draft.contextMode === 'dsh' ? 'dsh' : 'auto',
+        outputMode: draft.outputMode === 'dsh' ? 'dsh' : 'auto' }
+    }
     const formatTokens = value => Number(value).toLocaleString('en-US')
+
+    function LimitTable({ items }) {
+      const pair = limits => [limits.context, limits.output].map(formatTokens).join(' / ')
+      return h('details', { className: 'fold limits-list' },
+        h('summary', null, '逐项预览', h('small', { className: 'summary-value' }, '上下文 / 最大输出'), icon('down', 14)),
+        h('div', { className: 'limits-scroll' }, h('table', null,
+          h('thead', null, h('tr', null, h('th', null, '模型'), h('th', null, '自动识别'), h('th', null, '跟随 DSH'))),
+          h('tbody', null, items.map(item => h('tr', { key: item.id },
+            h('td', { title: item.name + ' · ' + item.model }, item.name, h('small', null, item.model)),
+            h('td', { 'data-label': '自动识别' }, pair(item.spec)), h('td', { 'data-label': '跟随 DSH' }, pair(item.dsh))))))))
+    }
 
     function ModelParams({ draft, set, call }) {
       const bulk = !!draft.ids
       const values = bulk ? draft.params : draft
-      const [spec, setSpec] = useState(draft.spec ?? {})
+      const [preview, setPreview] = useState(null)
       const model = draft.model?.trim()
       useEffect(() => {
-        if (bulk || !model) { setSpec({}); return }
-        // 只查询本机规格，手动输入模型 ID 或快速切换提供商时丢弃迟到的结果。
         let alive = true
+        setPreview(null)
+        // 只读取本机模型和已获取的站点信息，批量预览共用一次调用。
         const timer = setTimeout(async () => {
           try {
-            const reply = await call({ action: 'inspect', provider: draft.imported ? draft.provider : undefined,
-              model, remote: draft.remote, image: draft.image, effort: draft.effort, context: draft.context })
-            if (alive) setSpec(reply.spec ?? {})
-          } catch { if (alive) setSpec({}) }
-        }, 120)
+            const args = bulk ? { ids: draft.ids } : { provider: draft.imported ? draft.provider : undefined,
+              model: model || '', remote: draft.remote }
+            const reply = await call({ action: 'inspect', ...args })
+            if (alive) setPreview(reply)
+          } catch { if (alive) setPreview({ error: '无法读取 DSH 模型参数。' }) }
+        }, 100)
         return () => { alive = false; clearTimeout(timer) }
-      }, [model, draft.provider, draft.remote, draft.image, draft.effort, draft.context, bulk])
+      }, [model, draft.provider, draft.remote, draft.ids])
+      const spec = preview?.spec ?? {}
+      const items = bulk ? preview?.items ?? [] : preview?.spec ? [preview] : []
       function patch(fields) {
         if (bulk) {
           const params = { ...values, ...fields }
@@ -442,35 +476,55 @@ window.__ModuleLoader__.load({
         return h('label', { className: 'field' }, label, select({ ...keep, ...options },
           bulk && !(key in values) ? 'keep' : value, v => patch({ [key]: v === 'keep' ? undefined : parse(v) }), label))
       }
-      function number(key, label, fallback) {
-        const value = values[key]
-        const source = spec.sources?.[key]
-        const placeholder = bulk ? value === null ? '自动识别' : '保持不变'
-          : spec[key] ? formatTokens(spec[key]) : fallback
+      const modeOf = key => values[key + 'Mode'] ?? (bulk ? 'keep' : values[key] == null ? 'auto' : 'custom')
+      const selectedLimit = key => {
+        const mode = modeOf(key)
+        return mode === 'custom' ? Number(values[key]) : mode === 'dsh' ? preview?.dsh?.[key] : spec[key]
+      }
+      function number(key, label) {
+        const mode = modeOf(key)
+        const options = { ...keep }
+        for (const [id, title] of [['auto', '自动识别'], ['dsh', '跟随 DSH']]) {
+          const field = id === 'dsh' ? 'dsh' : 'spec'
+          const numbers = new Set(items.map(item => item[field][key]).filter(Boolean))
+          const hint = numbers.size === 1 ? formatTokens([...numbers][0]) : numbers.size > 1 ? '各自生效' : ''
+          options[id] = hint ? title + '（' + hint + '）' : title
+        }
+        options.custom = '自定义'
+        function changeMode(next) {
+          const value = next === 'custom' ? selectedLimit(key) ?? '' : next === 'keep' ? undefined : null
+          patch({ [key + 'Mode']: next === 'keep' ? undefined : next, [key]: value })
+        }
         return h('div', { className: 'field' },
           h('div', { className: 'bar split' }, h('span', null, label),
-            bulk ? button(value === null ? '保持不变' : '自动', () => patch({ [key]: value === null ? undefined : null }), 'link')
-              : h('small', null, value != null && value !== '' ? '手动' : source || (draft.imported ? '跟随 DSH' : '插件默认'))),
-          h('input', { type: 'number', min: 1, 'aria-label': label, value: value ?? '', placeholder,
-            onChange: e => patch({ [key]: e.target.value || (bulk ? undefined : null) }) }))
+            !bulk && mode === 'auto' && h('small', null, spec.sources?.[key])),
+          select(options, mode, changeMode, label),
+          mode === 'custom' && h('input', { type: 'number', min: 1, 'aria-label': '自定义' + label,
+            value: values[key] ?? '', placeholder: '输入正整数', onChange: e => patch({ [key]: e.target.value }) }))
       }
       const vision = spec.image == null ? '未知' : spec.image ? '支持' : '不支持'
       const fixed = values.effort ?? 'auto'
-      const summary = [values.context ?? spec.context, values.output ?? spec.output]
+      const context = selectedLimit('context')
+      const output = selectedLimit('output')
+      const clipped = context && output > context && modeOf('output') !== 'custom'
+      const summary = [context, clipped ? context : output]
         .map((n, i) => (i ? '输出 ' : '上下文 ') + (n ? formatTokens(n) : '自动'))
       summary.push((values.image ?? spec.image) ? '图文' : values.image == null && spec.image == null ? '图片自动' : '纯文本', efforts[fixed])
       const supported = spec.efforts?.map(level => efforts[level]).join(' / ')
       const fields = h('div', { className: 'form' },
-        number('context', '上下文长度', draft.imported ? '跟随 DSH' : '131,072'),
-        number('output', '最大输出 Token', draft.imported ? '跟随 DSH' : '8,192'),
+        number('context', '上下文长度'),
+        number('output', '最大输出 Token'),
         choice('effort', '思考强度', efforts, fixed, v => v),
         choice('image', '图片输入', { auto: bulk ? '自动识别' : '自动 · ' + vision, yes: '支持', no: '不支持' },
           values.image == null ? 'auto' : values.image ? 'yes' : 'no', v => v === 'auto' ? null : v === 'yes'))
-      if (bulk) return h('div', { className: 'params' }, fields)
+      const warning = preview?.error && text(preview.error, 'error')
+      if (bulk) return h('div', { className: 'params' }, fields, warning,
+        items.length > 0 && h(LimitTable, { items }))
       return h('details', { className: 'fold params' },
         h('summary', null, '模型参数', h('small', { className: 'summary-value', title: summary.join(' · ') },
           summary.map((label, i) => h('span', { key: i }, label))), icon('down', 14)),
-        fields,
+        fields, warning,
+        !!clipped && h('div', { className: 'note' }, '输出上限随上下文收窄至 ' + formatTokens(context) + '，实际还需扣除输入。'),
         h('div', { className: 'note bar split' },
           h('span', null, supported ? (spec.sources.efforts + '思考档位 · ' + supported) : '未识别思考档位，可按站点实际能力指定。'),
           button('恢复自动', () => patch(automatic), 'link')),
@@ -481,7 +535,7 @@ window.__ModuleLoader__.load({
     function Editor({ draft, set, choices, save, cancel, busy, call }) {
       if (draft.params) return h('div', { className: 'card editor' },
         h('h3', null, '批量设置模型参数 · ' + draft.ids.length + ' 把密钥'),
-        text('仅修改选中的参数。选择自动时，每把密钥按各自的模型重新识别。'),
+        text('仅修改指定的参数。自动识别和跟随 DSH 都按每把密钥各自的模型取值。'),
         h(ModelParams, { draft, set, call }),
         bar(button('应用到 ' + draft.ids.length + ' 把密钥', save, 'primary', busy || !Object.keys(draft.params).length),
           button('取消', cancel, '', busy)))
@@ -493,7 +547,7 @@ window.__ModuleLoader__.load({
         bar(button('应用到 ' + draft.ids.length + ' 把密钥', save, 'primary', busy), button('取消', cancel, '', busy)))
       const change = field => value => set({ ...draft, [field]: value,
         ...(['baseURL', 'api', 'key'].includes(field) && { remote: undefined }) })
-      const setModel = (model, remote) => set({ ...draft, ...(model !== draft.model && automatic), model,
+      const setModel = (model, remote) => set({ ...draft, ...(model !== draft.model && forNewModel(draft)), model,
         remote: remote ?? (model === draft.model ? draft.remote : undefined) })
       const received = details => set(current => current && Object.hasOwn(details, current.model)
         ? { ...current, remote: details[current.model] } : current)
@@ -505,7 +559,7 @@ window.__ModuleLoader__.load({
       const source = draft.imported && !draft.id ? choices.find(c => c.provider === draft.provider) : undefined
       const choose = provider => {
         const item = choices.find(c => c.provider === provider)
-        set({ ...draft, ...automatic, provider, name: item.name, model: item.models[0], remote: undefined })
+        set({ ...draft, ...forNewModel(draft), provider, name: item.name, model: item.models[0], remote: undefined })
       }
       return h('div', { className: 'card editor' },
         h('h3', null, draft.id ? '编辑密钥' : draft.imported ? '从 DSH 导入' : '添加站点或密钥'),
@@ -757,6 +811,7 @@ window.__ModuleLoader__.load({
         // 同站新增只预填连接信息，不继承旧条目的 ID、凭据或 DSH 路由。
         edit({ name: template?.name ?? '', baseURL: template?.baseURL ?? '', model: template?.model ?? '',
           api: protocols[template?.api] ? template.api : 'openai-completions', balance: template?.balance ?? 'auto',
+          contextMode: template?.contextMode, outputMode: template?.outputMode,
           context: template?.context, output: template?.output, image: template?.image, effort: template?.effort })
       }
       function load() {
