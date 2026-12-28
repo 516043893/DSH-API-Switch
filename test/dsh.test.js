@@ -15,6 +15,14 @@ const load = name => import(pathToFileURL(join(packages, name, 'lib', 'index.js'
 
 const hostOptions = { skip: !existsSync(join(packages, 'dsh-llm', 'lib', 'index.js')) && '请设置 DSH_PACKAGES 指向 @deepseek-ai 目录' }
 
+test('DSH 插件管理器无需版本豁免即可接受两个已验证的宿主版本', hostOptions, async () => {
+  const { evaluatePluginCompatibility } = await load('dsh-app-boot')
+  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  for (const version of ['0.3.0-rc.4', '0.4.0-rc.1']) {
+    assert.equal(evaluatePluginCompatibility(manifest, {}, version), undefined, version)
+  }
+})
+
 async function host(t) {
   const [{ Context }, { default: Registry }, { default: Gateway }, { default: Llm }, pi] =
     await Promise.all(['cordis', 'dsh-typert-registry', 'dsh-api-gateway', 'dsh-llm', 'dsh-llm-pi-ai'].map(load))

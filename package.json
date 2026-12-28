@@ -1,10 +1,10 @@
 {
   "name": "@local/dsh-api-switch",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "按站点管理密钥，支持获取和搜索模型、自动轮换、可选代理、批量设置、余额查询和错误详情",
   "private": true,
   "type": "module",
-  "engines": { "dsh": "^0.3.0-rc.4" },
+  "engines": { "dsh": "^0.3.0-rc.4 || ^0.4.0-rc.1" },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -12,7 +12,7 @@
     "./icon": "./icon.svg"
   },
   "files": ["*.js", "cordis.patch.yml", "locale/*.json", "icon.svg", "README.md"],
-  "scripts": { "test": "node --test test/*.test.js" },
+  "scripts": { "test": "node scripts/run-tests.js" },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": {

@@ -4,12 +4,12 @@
   <p><strong>DeepSeek Harness 的 API 自动轮换插件</strong></p>
   <p>每把密钥可独立设置代理。额度不足时自动轮换，输出中途断流时由你决定是否切换。</p>
   <p>
-    <a href="#独立代理"><img src="https://img.shields.io/badge/version-v1.4.0-3867DE?style=flat-square" alt="版本 v1.4.0"></a>
-    <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/DSH-0.3.0--rc.4-108576?style=flat-square" alt="已测试 DSH 0.3.0-rc.4"></a>
+    <a href="https://github.com/516043893/DSH-API-Switch/releases/tag/v1.4.1"><img src="https://img.shields.io/badge/version-v1.4.1-3867DE?style=flat-square" alt="版本 v1.4.1"></a>
+    <a href="#安装插件"><img src="https://img.shields.io/badge/DSH-0.3.0--rc.4%20%7C%200.4.0--rc.1-108576?style=flat-square" alt="兼容 DSH 0.3.0-rc.4 和 0.4.0-rc.1"></a>
   </p>
   <p>
     <a href="#安装插件"><strong>快速安装</strong></a> ·
-    <a href="https://github.com/516043893/DSH-API-Switch/releases/latest"><strong>GitHub 发布页</strong></a> ·
+    <a href="https://github.com/516043893/DSH-API-Switch/releases/download/v1.4.1/dsh-api-switch-v1.4.1.zip"><strong>下载 ZIP</strong></a> ·
     <a href="#获取模型列表">选择模型</a> ·
     <a href="#独立代理">独立代理</a> ·
     <a href="#轮换规则">轮换规则</a> ·
@@ -29,22 +29,18 @@
 
 ## 安装插件
 
-**本地安装 v1.4.0**　解压 `dsh-api-switch-v1.4.0.zip`，在 DSH 的 **插件 → 添加插件** 中选择包含 `package.json` 的 `dsh-api-switch` 文件夹，或粘贴它的绝对路径。确认安装并启用，按提示重启。DSH 可能直接链接这个文件夹，安装后请保留它。
+> [!TIP]
+> 升级到 DSH `0.4.0-rc.1` 后，如果设置里找不到 **API 自动轮换**，请将插件更新到 **v1.4.1**。本版可直接读取原配置，无需添加版本豁免或重新填写密钥。
 
-<details>
-<summary><strong>从 GitHub 安装已发布版本</strong></summary>
-
-到 [GitHub 发布页](https://github.com/516043893/DSH-API-Switch/releases/latest) 查看最新版本，选择附件里的插件 ZIP 按上面的方法安装。也可以在 **插件 → 添加插件** 中粘贴以下地址安装主分支。
+**从 GitHub 安装**　在 DSH 的 **插件 → 添加插件** 中粘贴以下地址，确认安装并启用。按 DSH 提示重启。
 
 ```text
-https://github.com/516043893/DSH-API-Switch.git
+https://github.com/516043893/DSH-API-Switch.git#v1.4.1
 ```
 
-独立代理功能需要 v1.4.0 或更高版本。安装前请核对版本号。
+**从本地安装**　下载并解压 [dsh-api-switch-v1.4.1.zip](https://github.com/516043893/DSH-API-Switch/releases/download/v1.4.1/dsh-api-switch-v1.4.1.zip)。在 **插件 → 添加插件** 中选择包含 `package.json` 的 `dsh-api-switch` 文件夹，或粘贴它的绝对路径。DSH 可能直接链接这个文件夹，安装后请保留它。
 
-</details>
-
-本版可直接读取旧版配置。已在 macOS 上用 DSH `0.3.0-rc.4` 的 Web 界面验证，插件声明的兼容范围为 `^0.3.0-rc.4`。
+插件兼容范围为 `^0.3.0-rc.4 || ^0.4.0-rc.1`。本版在 macOS 上使用 DSH `0.4.0-rc.1` 验证了安装和运行，保留对 `0.3.0-rc.4` 的支持。
 
 ## 第一次使用
 
@@ -200,4 +196,6 @@ https://github.com/516043893/DSH-API-Switch.git
 npm test
 ```
 
-测试使用临时配置和测试凭据，代理联调在本机回环地址启动模拟代理和站点。宿主集成测试默认读取 macOS 应用内的 DSH 包，其他安装位置可用 `DSH_PACKAGES` 指向 DSH 的 `node_modules/@deepseek-ai` 目录。没有找到宿主包时会跳过宿主集成测试。
+测试使用临时配置和测试凭据，代理联调在本机回环地址启动模拟代理和站点。macOS 默认安装位置下，`npm test` 会自动识别旧版应用目录和新版 `app.asar`。新版测试使用 DSH 自带的 Node，无需解包应用。
+
+如果宿主包位于其他普通目录，可以用 `DSH_PACKAGES` 指向 DSH 的 `node_modules/@deepseek-ai` 目录。未找到宿主时会跳过集成测试。验证兼容性时请确认测试摘要中的 `skipped` 为 0。
