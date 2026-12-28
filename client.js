@@ -156,6 +156,19 @@ window.__ModuleLoader__.load({
 .asw .fold .proxy-form { border-radius:0; background:var(--panel); padding:10px }
 .asw .editor { gap:9px }
 .asw .editor .form { gap:8px 12px }
+.asw .params > summary .summary-value { max-width:none; font-size:11px; font-variant-numeric:tabular-nums }
+.asw .params .summary-value span + span::before { content:' · '; color:var(--muted) }
+.asw .params[open] summary { background:var(--hint); margin-bottom:6px }
+.asw .params .form { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.asw .params .field small { font-size:11px }
+.asw .params .note { padding:0 10px 9px; font-size:11px; color:var(--muted) }
+.asw .params .note button,.asw .params .field button { padding:0; height:auto; border:0; font-size:11px }
+.asw .params input::placeholder { color:var(--muted); opacity:1 }
+.asw .params .field input { font-variant-numeric:tabular-nums }
+@container (max-width:370px) {
+  .asw .params .form { grid-template-columns:1fr }
+  .asw .params .summary-value span:last-child { display:none }
+}
 .asw .model-field { position:relative; display:grid; gap:4px; min-width:0 }
 .asw .model-field .link { height:auto; padding:0 2px; border:0 }
 .asw .model-row { display:flex; gap:8px; align-items:center; min-width:0 }
@@ -276,7 +289,9 @@ window.__ModuleLoader__.load({
     }
 
 
-    function ModelPicker({ draft, source, call, setModel, busy }) {
+    function ModelPicker({ draft, source, call, setModel, busy, received }) {
+      const [details, setDetails] = useState({})
+      const [hint, setHint] = useState('')
       const [models, setModels] = useState([])
       const [open, setOpen] = useState(false)
       const [manual, setManual] = useState(false)
@@ -295,6 +310,8 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         version.current++
         setModels(source?.models ?? [])
+        setDetails({})
+        setHint('')
         setLoading(false)
         setError('')
         setOpen(false)
@@ -326,6 +343,9 @@ window.__ModuleLoader__.load({
             setManual(true)
           } else {
             setModels(reply.models)
+            setDetails(reply.details ?? {})
+            setHint(reply.notice || (imported ? '站点 ' + reply.remoteCount + ' · 仅本地 ' + reply.localCount : ''))
+            if (reply.details) received(reply.details)
             show(reply.models)
           }
         } catch {
@@ -339,7 +359,7 @@ window.__ModuleLoader__.load({
         trigger.current?.focus()
       }
       function pick(value) {
-        setModel(value)
+        setModel(value, details[value])
         setError('')
         close()
       }
@@ -357,7 +377,7 @@ window.__ModuleLoader__.load({
         if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false)
       } },
         h('div', { className: 'bar split' },
-          h('span', { className: 'bar' }, '模型', !!models.length && h('small', null, models.length + ' 个可选')),
+          h('span', { className: 'bar' }, '模型', !!models.length && h('small', null, (source && !hint ? 'DSH 本地 ' : '') + models.length + ' 个可选')),
           button(manual ? '列表选择' : '手动输入', () => {
             setOpen(false)
             setError('')
@@ -372,7 +392,8 @@ window.__ModuleLoader__.load({
                 disabled: loading || busy, onClick: () => open ? close() : models.length ? show(models) : load() },
               draft.model || '请选择模型'), icon('down', 14)),
           h('button', { type: 'button', disabled: loading || busy, onClick: load },
-            icon('refresh', 14), loading ? '获取中…' : models.length ? '刷新模型' : '获取模型')),
+            icon('refresh', 14), loading ? '获取中…' : draft.imported ? '获取全部模型' : models.length ? '刷新模型' : '获取模型')),
+        !error && hint && h('small', { role: 'status' }, hint),
         error && h('small', { className: 'error', role: 'alert' }, error),
         open && h('div', { className: 'model-menu' + (above ? ' above' : '') },
           h('div', { className: 'search-box' }, icon('search', 14),
@@ -387,14 +408,95 @@ window.__ModuleLoader__.load({
               text('未找到匹配模型，可以切换到手动输入。'))))
     }
 
+    const efforts = { auto: '跟随会话', off: '关闭', minimal: '极低', low: '低', medium: '中', high: '高', xhigh: '超高', max: '最大' }
+    const automatic = { image: null, effort: 'auto', context: null, output: null }
+    const formatTokens = value => Number(value).toLocaleString('en-US')
+
+    function ModelParams({ draft, set, call }) {
+      const bulk = !!draft.ids
+      const values = bulk ? draft.params : draft
+      const [spec, setSpec] = useState(draft.spec ?? {})
+      const model = draft.model?.trim()
+      useEffect(() => {
+        if (bulk || !model) { setSpec({}); return }
+        // 只查询本机规格，手动输入模型 ID 或快速切换提供商时丢弃迟到的结果。
+        let alive = true
+        const timer = setTimeout(async () => {
+          try {
+            const reply = await call({ action: 'inspect', provider: draft.imported ? draft.provider : undefined,
+              model, remote: draft.remote, image: draft.image, effort: draft.effort, context: draft.context })
+            if (alive) setSpec(reply.spec ?? {})
+          } catch { if (alive) setSpec({}) }
+        }, 120)
+        return () => { alive = false; clearTimeout(timer) }
+      }, [model, draft.provider, draft.remote, draft.image, draft.effort, draft.context, bulk])
+      function patch(fields) {
+        if (bulk) {
+          const params = { ...values, ...fields }
+          for (const key in params) if (params[key] === undefined) delete params[key]
+          set({ ...draft, params })
+        } else set({ ...draft, ...fields })
+      }
+      const keep = bulk ? { keep: '保持不变' } : {}
+      function choice(key, label, options, value, parse) {
+        return h('label', { className: 'field' }, label, select({ ...keep, ...options },
+          bulk && !(key in values) ? 'keep' : value, v => patch({ [key]: v === 'keep' ? undefined : parse(v) }), label))
+      }
+      function number(key, label, fallback) {
+        const value = values[key]
+        const source = spec.sources?.[key]
+        const placeholder = bulk ? value === null ? '自动识别' : '保持不变'
+          : spec[key] ? formatTokens(spec[key]) : fallback
+        return h('div', { className: 'field' },
+          h('div', { className: 'bar split' }, h('span', null, label),
+            bulk ? button(value === null ? '保持不变' : '自动', () => patch({ [key]: value === null ? undefined : null }), 'link')
+              : h('small', null, value != null && value !== '' ? '手动' : source || (draft.imported ? '跟随 DSH' : '插件默认'))),
+          h('input', { type: 'number', min: 1, 'aria-label': label, value: value ?? '', placeholder,
+            onChange: e => patch({ [key]: e.target.value || (bulk ? undefined : null) }) }))
+      }
+      const vision = spec.image == null ? '未知' : spec.image ? '支持' : '不支持'
+      const fixed = values.effort ?? 'auto'
+      const summary = [values.context ?? spec.context, values.output ?? spec.output]
+        .map((n, i) => (i ? '输出 ' : '上下文 ') + (n ? formatTokens(n) : '自动'))
+      summary.push((values.image ?? spec.image) ? '图文' : values.image == null && spec.image == null ? '图片自动' : '纯文本', efforts[fixed])
+      const supported = spec.efforts?.map(level => efforts[level]).join(' / ')
+      const fields = h('div', { className: 'form' },
+        number('context', '上下文长度', draft.imported ? '跟随 DSH' : '131,072'),
+        number('output', '最大输出 Token', draft.imported ? '跟随 DSH' : '8,192'),
+        choice('effort', '思考强度', efforts, fixed, v => v),
+        choice('image', '图片输入', { auto: bulk ? '自动识别' : '自动 · ' + vision, yes: '支持', no: '不支持' },
+          values.image == null ? 'auto' : values.image ? 'yes' : 'no', v => v === 'auto' ? null : v === 'yes'))
+      if (bulk) return h('div', { className: 'params' }, fields)
+      return h('details', { className: 'fold params' },
+        h('summary', null, '模型参数', h('small', { className: 'summary-value', title: summary.join(' · ') },
+          summary.map((label, i) => h('span', { key: i }, label))), icon('down', 14)),
+        fields,
+        h('div', { className: 'note bar split' },
+          h('span', null, supported ? (spec.sources.efforts + '思考档位 · ' + supported) : '未识别思考档位，可按站点实际能力指定。'),
+          button('恢复自动', () => patch(automatic), 'link')),
+        fixed !== 'auto' && fixed !== 'off' && !spec.efforts?.includes(fixed) &&
+          h('div', { className: 'note' }, '该档位未经站点确认，强制使用可能导致请求失败。'))
+    }
+
     function Editor({ draft, set, choices, save, cancel, busy, call }) {
+      if (draft.params) return h('div', { className: 'card editor' },
+        h('h3', null, '批量设置模型参数 · ' + draft.ids.length + ' 把密钥'),
+        text('仅修改选中的参数。选择自动时，每把密钥按各自的模型重新识别。'),
+        h(ModelParams, { draft, set, call }),
+        bar(button('应用到 ' + draft.ids.length + ' 把密钥', save, 'primary', busy || !Object.keys(draft.params).length),
+          button('取消', cancel, '', busy)))
       const proxyEditor = h(ProxyEditor, { draft, set, call, busy, key: draft.provider || draft.baseURL })
       if (draft.ids) return h('div', { className: 'card' },
         h('h3', null, '批量设置代理 · ' + draft.ids.length + ' 把密钥'),
         text('保存后覆盖所选密钥的代理设置。选择「跟随 DSH 默认设置」可批量清除。'),
         proxyEditor,
         bar(button('应用到 ' + draft.ids.length + ' 把密钥', save, 'primary', busy), button('取消', cancel, '', busy)))
-      const change = field => value => set({ ...draft, [field]: value })
+      const change = field => value => set({ ...draft, [field]: value,
+        ...(['baseURL', 'api', 'key'].includes(field) && { remote: undefined }) })
+      const setModel = (model, remote) => set({ ...draft, ...(model !== draft.model && automatic), model,
+        remote: remote ?? (model === draft.model ? draft.remote : undefined) })
+      const received = details => set(current => current && Object.hasOwn(details, current.model)
+        ? { ...current, remote: details[current.model] } : current)
       const field = (label, input, wide) => h('label', { className: 'field' + (wide ? ' wide' : '') }, label, input)
       const input = (key, placeholder, type = 'text') => h('input', {
         type, placeholder, value: draft[key] ?? '', autoComplete: type === 'password' ? 'new-password' : 'off',
@@ -403,7 +505,7 @@ window.__ModuleLoader__.load({
       const source = draft.imported && !draft.id ? choices.find(c => c.provider === draft.provider) : undefined
       const choose = provider => {
         const item = choices.find(c => c.provider === provider)
-        set({ ...draft, provider, name: item.name, model: item.models[0] })
+        set({ ...draft, ...automatic, provider, name: item.name, model: item.models[0], remote: undefined })
       }
       return h('div', { className: 'card editor' },
         h('h3', null, draft.id ? '编辑密钥' : draft.imported ? '从 DSH 导入' : '添加站点或密钥'),
@@ -418,15 +520,10 @@ window.__ModuleLoader__.load({
           h('summary', null, icon('globe', 14), '代理设置', h('small', null, '选填'),
             h('small', { className: 'summary-value' }, draft.proxy?.mode === 'custom' ? draft.proxy.url || '自定义代理' : proxyTitle(draft.proxy)),
             icon('down', 14)), proxyEditor),
-        h(ModelPicker, { draft, source, call, setModel: change('model'), busy }),
-        h('div', { className: 'form' },
-          field('余额查询', select(balances, draft.balance, change('balance'))),
-          !draft.imported && h('label', { className: 'bar' },
-            h('input', { type: 'checkbox', checked: !!draft.image, onChange: e => change('image')(e.target.checked) }), '支持图片输入')),
-        !draft.imported && h('details', { className: 'fold' },
-          h('summary', null, '高级模型参数', h('small', { className: 'summary-value' }, '上下文长度与最大输出'), icon('down', 14)),
-          h('div', { className: 'form' }, field('上下文长度', input('context', '', 'number')), field('最大输出', input('output', '', 'number')))),
-        draft.imported && text('使用 DSH 原有地址和凭据。删除此条目不会影响原配置。'),
+        h(ModelPicker, { draft, source, call, setModel, received, busy }),
+        h(ModelParams, { draft, set, call }),
+        field('余额查询', select(balances, draft.balance, change('balance'))),
+        draft.imported && text('沿用 DSH 的地址和凭据。模型参数仅在轮换中生效。'),
         bar(button(draft.imported && !draft.id ? '确认导入' : '保存', save, 'primary', busy),
           button('取消', cancel, '', busy)))
     }
@@ -660,7 +757,7 @@ window.__ModuleLoader__.load({
         // 同站新增只预填连接信息，不继承旧条目的 ID、凭据或 DSH 路由。
         edit({ name: template?.name ?? '', baseURL: template?.baseURL ?? '', model: template?.model ?? '',
           api: protocols[template?.api] ? template.api : 'openai-completions', balance: template?.balance ?? 'auto',
-          context: template?.context ?? 131072, output: template?.output ?? 8192, image: !!template?.image })
+          context: template?.context, output: template?.output, image: template?.image, effort: template?.effort })
       }
       function load() {
         run('catalog', {}, ({ catalog }) => {
@@ -671,7 +768,7 @@ window.__ModuleLoader__.load({
         })
       }
       function save() {
-        if (draft.ids) return run('setProxy', draft, () => {
+        if (draft.ids) return run(draft.params ? 'setParams' : 'setProxy', draft, () => {
           setDraft(null)
           setSelected(new Set())
           setBatchMode(false)
@@ -713,6 +810,7 @@ window.__ModuleLoader__.load({
         return bar(
           button(prefix + '启用', () => batch('enable', list), '', !!busy || list.every(r => r.enabled)),
           button(prefix + '停用', () => batch('disable', list), '', !!busy || list.every(r => !r.enabled)),
+          button('模型参数', () => edit({ ids: ids(list), params: {} }), '', !!busy),
           button('设置代理', () => edit({ ids: ids(list), proxy: { mode: 'custom' } }), '', !!busy),
           button('刷新余额', () => refresh(list), '', refreshing || list.every(r => r.balance === 'off')),
           button('删除', () => remove(list), 'danger', !!busy))

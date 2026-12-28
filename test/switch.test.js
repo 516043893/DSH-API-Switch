@@ -258,3 +258,39 @@ test('额度耗尽筛选使用原始数值，区分无限令牌和已耗尽的�
   assert.equal(await empty({ total_available: 0, unlimited_quota: true }), false)
   assert.equal(await empty({ user_quota: { total_available: 0 }, unlimited_quota: true }), true)
 })
+
+test('混合轮换按请求筛选图片和思考档位，固定档位优先，不发送不兼容的请求', async () => {
+  const calls = []
+  const rows = ['text', 'vision', 'fixed'].map(id => ({ id, provider: id, name: id, model: id, enabled: true }))
+  rows[2].effort = 'low'
+  const state = { rows, current: 'text', success() {}, failure() {} }
+  const adapter = createRotation({ llm: {
+    async resolveModelInfo(provider) {
+      return provider === 'text' ? { inputModalities: ['text'] } : {
+        inputModalities: ['text', 'image'], defaultMaxTokens: 5000,
+        reasoning: { efforts: [{ id: provider === 'fixed' ? 'low' : 'high', name: 'test' }] } }
+    },
+    async *stream(options) {
+      calls.push([options.provider, options.reasoningEffort, options.maxTokens])
+      yield* options.provider === 'vision' ? [fail('QUOTA', 402)] : [delta, stop]
+    },
+  } }, state)
+  const image = [{ role: 'user', content: [{ type: 'image', ref: 'mock' }] }]
+  const prepared = await adapter.prepareCall()
+  assert.deepEqual(prepared.model.inputModalities, ['text', 'image'])
+  assert.ok(prepared.model.reasoning.efforts.some(e => e.id === 'high'))
+  assert.deepEqual(await Array.fromAsync(prepared.stream({ messages: image, reasoningEffort: 'high', maxTokens: 6000 })), [delta, stop])
+  assert.deepEqual(calls, [['vision', 'high', 5000], ['fixed', 'low', 5000]])
+  calls.length = 0
+  rows[1].enabled = rows[2].enabled = false
+  const noImage = await Array.fromAsync(adapter.stream({ messages: image }))
+  assert.match(noImage[0].reason.failure.message, /图片/)
+  assert.deepEqual(calls, [])
+  rows[1].enabled = true
+  await Array.fromAsync(adapter.stream({ messages: [], reasoningEffort: 'high' }))
+  assert.deepEqual(calls.map(c => c[0]), ['vision'])
+  rows[0].effort = 'off'
+  await Array.fromAsync(adapter.stream({ messages: [], reasoningEffort: 'high' }))
+  assert.equal(calls.at(-1)[0], 'text')
+  assert.equal(calls.at(-1)[1], undefined)
+})

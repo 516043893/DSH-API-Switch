@@ -91,7 +91,7 @@ export function ordered(rows, current) {
 }
 
 // 只向原站点、原模型恢复专有的工具调用 ID 和推理签名。切站时使用通用消息。
-function dispatchOptions(options, row) {
+export function dispatchOptions(options, row) {
   const messages = options.messages.map(message => {
     const source = message.source
     if (source?.provider !== PROVIDER || !source.replayState) return message
@@ -100,7 +100,11 @@ function dispatchOptions(options, row) {
     return { ...message, source: { ...source, provider: target, model,
       replayState: { ...source.replayState, response: native } } }
   })
-  return { ...options, messages, provider: row.provider, model: row.model }
+  const requested = row.effort && row.effort !== 'auto' ? row.effort : options.reasoningEffort
+  const reasoningEffort = requested === 'off' && !row.info?.reasoning ? undefined : requested
+  const cap = row.output ?? (row.imported && !row.separate ? row.remote?.output : undefined) ?? row.info?.defaultMaxTokens
+  const maxTokens = cap && options.maxTokens ? Math.min(cap, options.maxTokens) : cap ?? options.maxTokens
+  return { ...options, messages, provider: row.provider, model: row.model, reasoningEffort, maxTokens }
 }
 
 function wrapReplay(chunk, row) {
@@ -120,6 +124,22 @@ export function createRotation(ctx, state, stream = (_, options) => ctx.llm.stre
       return
     }
 
+    // DSH 会把图片投影为文字占位符。必须在转交给下一个适配器之前排除纯文本模型。
+    if (options.messages.some(m => Array.isArray(m.content) && m.content.some(block => block.type === 'image'))) {
+      queue = queue.filter(row => row.info?.inputModalities?.includes('image'))
+      if (!queue.length) {
+        yield failed('API_SWITCH_NO_IMAGE', '当前没有支持图片输入的可用模型，请检查模型参数。')
+        return
+      }
+    }
+    if (options.reasoningEffort) {
+      queue = queue.filter(row => (row.effort && row.effort !== 'auto') ||
+        (row.info?.reasoning?.efforts.some(e => e.id === options.reasoningEffort) ?? options.reasoningEffort === 'off'))
+      if (!queue.length) {
+        yield failed('API_SWITCH_NO_EFFORT', '没有模型同时支持当前输入和所选思考强度，请更换档位。')
+        return
+      }
+    }
     for (let index = 0; index < queue.length; index++) {
       const row = queue[index]
       signal?.throwIfAborted()
@@ -189,21 +209,29 @@ export function createRotation(ctx, state, stream = (_, options) => ctx.llm.stre
     yield failed('API_SWITCH_EXHAUSTED', '本轮全部失败，已停止。' + errors.join(' → '))
   }
 
-  async function describe(rows, signal) {
-    const resolved = await Promise.allSettled(rows.map(row => ctx.llm.resolveModelInfo(row.provider, row.model, signal)))
+  async function resolve(rows, signal) {
+    const queue = await Promise.all(rows.map(async row => {
+      let info
+      try { info = await ctx.llm.resolveModelInfo(row.provider, row.model, signal) }
+      catch { /* 解析失败的条目仍可参与普通文字轮换，由实际请求报告错误。 */ }
+      return { ...row, info }
+    }))
     signal?.throwIfAborted()
-    const models = resolved.filter(r => r.status === 'fulfilled').map(r => r.value)
+    return queue
+  }
+
+  function describe(rows) {
+    const models = rows.map(row => row.info).filter(Boolean)
     const info = { ...identity }
-    // 选择各站都能接受的参数，避免故障切换后超过备用模型的上限。
-    if (models.length && models.every(m => m.context)) {
-      info.context = { contextWindow: Math.min(...models.map(m => m.context.contextWindow)) }
+    // 对话菜单展示可用能力的并集。实际输出上限按每一把密钥计算，不用短输出限制整组。
+    const windows = models.map(m => m.context?.contextWindow).filter(Boolean)
+    if (windows.length) info.context = { contextWindow: Math.max(...windows) }
+    info.inputModalities = models.some(m => m.inputModalities?.includes('image')) ? ['text', 'image'] : ['text']
+    const efforts = new Map()
+    for (const model of models) {
+      for (const effort of model.reasoning?.efforts ?? []) efforts.set(effort.id, effort)
     }
-    if (models.length && models.every(m => m.defaultMaxTokens)) {
-      info.defaultMaxTokens = Math.min(...models.map(m => m.defaultMaxTokens))
-    }
-    info.inputModalities = models.length && models.every(m => m.inputModalities?.includes('image')) ? ['text', 'image'] : ['text']
-    const efforts = models[0]?.reasoning?.efforts.filter(e => models.every(m => m.reasoning?.efforts.some(x => x.id === e.id)))
-    if (efforts?.length) info.reasoning = { efforts }
+    if (efforts.size) info.reasoning = { efforts: [...efforts.values()] }
     return info
   }
 
@@ -215,13 +243,13 @@ export function createRotation(ctx, state, stream = (_, options) => ctx.llm.stre
     imageRequestTarget: (_, __, image) => ({ width: image.width, height: image.height, maxImageBytes: image.bytes, imageTargetBytes: image.bytes }),
     listModels: async () => {
       const rows = candidates()
-      return rows.length ? [await describe(rows)] : []
+      return rows.length ? [describe(await resolve(rows))] : []
     },
-    resolveModel: (_, __, signal) => describe(candidates(), signal),
+    resolveModel: async (_, __, signal) => describe(await resolve(candidates(), signal)),
     async prepareCall(_, __, signal) {
-      const rows = candidates()
-      return { model: await describe(rows, signal), stream: options => rotate(options, rows) }
+      const rows = await resolve(candidates(), signal)
+      return { model: describe(rows), stream: options => rotate(options, rows) }
     },
-    stream: options => rotate(options, candidates()),
+    async *stream(options) { yield* rotate(options, await resolve(candidates(), options.signal)) },
   }
 }

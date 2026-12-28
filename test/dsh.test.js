@@ -360,3 +360,191 @@ test('模型查询适配 OpenAI、Anthropic、Gemini 的路径、认证与分页
     ['/v1beta/models', null, null, 'demo'], ['/v1beta/models?pageToken=a%2Bb', null, null, 'demo'],
   ])
 })
+
+test('导入站点读取远端全部分页，保留本地模型，新增的模型可通过原凭据发起推理', hostOptions, async t => {
+  const { ctx, rpc, home, keys } = await host(t)
+  const native = { apiKeyEnv: 'NATIVE_KEY', api: 'openai-completions', baseURL: 'https://provider.test/v1',
+    models: [{ id: 'local', input: ['text', 'image'], contextWindow: 96000, maxTokens: 9000, reasoningEfforts: { high: 'high' } }] }
+  ctx.piAiProviders.register('relay', native)
+  ctx.provide('settings', { configure: () => () => {}, describe: () => [{ ns: 'llm-pi-ai', value: { providers: { relay: native } } }] })
+  const hits = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const target = new URL(url.url ?? url)
+    hits.push([target.href, new Headers(init?.headers ?? url.headers).get('authorization')])
+    if (target.pathname.endsWith('/models')) return Response.json(target.search
+      ? { data: [{ id: 'remote' }, { id: 'another' }] }
+      : { data: [{ id: 'remote', context_length: 128000, max_output_tokens: 16384, input_modalities: ['text', 'image'],
+          reasoning_efforts: ['low', 'high'] }], last_id: 'remote', has_more: true })
+    const body = JSON.parse(init?.body ?? await url.text())
+    hits.push([body.model, body.reasoning_effort, body.max_tokens ?? body.max_completion_tokens])
+    return Response.json({ error: { message: 'quota' } }, { status: 402 })
+  })
+  const result = await rpc('models', { provider: 'relay', baseURL: 'https://ignored.test' })
+  assert.deepEqual(result.models, ['remote', 'another', 'local'], result.error)
+  assert.deepEqual(hits.map(hit => hit[0]), ['https://provider.test/v1/models', 'https://provider.test/v1/models?after=remote'])
+  const remote = result.details.remote
+  assert.deepEqual(remote, { context: 128000, output: 16384, image: true, efforts: ['low', 'high'] })
+  const { spec } = await rpc('inspect', { provider: 'relay', model: 'local', remote: { context: 250000 } })
+  assert.deepEqual([spec.context, spec.output, spec.image, spec.efforts], [250000, 9000, true, ['high']])
+  const saved = await rpc('save', { provider: 'relay', name: '站点', model: 'remote', remote, effort: 'high', output: 4096 })
+  assert.ok(saved.rows, saved.error)
+  assert.deepEqual((await ctx.llm.listModels('relay')).map(m => m.id), ['local'])
+  const info = await ctx.llm.resolveModelInfo(PROVIDER, MODEL)
+  assert.equal(info.context.contextWindow, 128000)
+  assert.ok(info.inputModalities.includes('image'))
+  keys.set('NATIVE_KEY', 'rotated')
+  const signal = new AbortController().signal
+  const call = await ctx.llm.prepareCall({ provider: PROVIDER, model: MODEL }, signal)
+  await Array.fromAsync(call.stream({ ...call.config, signal, messages: [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }] }))
+  assert.deepEqual(hits.slice(2), [['https://provider.test/v1/chat/completions', 'Bearer rotated'], ['remote', 'high', 4096]])
+  assert.doesNotMatch(readFileSync(join(home, 'api-switch/test.json'), 'utf8'), /demo-original|provider\.test|NATIVE_KEY|rotated/)
+  const alias = ctx.llm.listProviders().find(p => p.id.startsWith('asw-')).id
+  await rpc('delete', { id: saved.saved })
+  assert.ok(!ctx.llm.listProviders().some(p => p.id === alias))
+  assert.deepEqual([...keys.keys()], ['NATIVE_KEY'])
+})
+
+test('手动添加自动识别 Gemini 参数，批量修改单项保留独立设置和原密钥', hostOptions, async t => {
+  const { ctx, rpc, keys } = await host(t)
+  const draft = { name: 'mock', api: 'google-generative-ai', baseURL: 'https://relay.test/v1beta', key: 'test-key' }
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ models: [{ name: 'models/gemini-demo',
+    inputTokenLimit: 75000, outputTokenLimit: 9000, thinking: true, inputModalities: ['TEXT', 'IMAGE'] }] }))
+  const list = await rpc('models', draft)
+  const remote = list.details?.['gemini-demo']
+  assert.equal(remote?.context, 75000)
+  const a = (await rpc('save', { ...draft, model: 'gemini-demo', remote })).rows[0]
+  const b = (await rpc('save', { ...draft, model: 'different', context: 50000, output: 3000 })).rows[1]
+  const read = row => ctx.llm.resolveModelInfo(row.provider, row.model)
+  const before = await read(a)
+  assert.equal(before.defaultMaxTokens, 9000)
+  assert.equal(before.inputModalities.includes('image'), true)
+  const ids = [a.id, b.id]
+  const result = await rpc('setParams', { ids, params: { image: false, effort: 'high' } })
+  assert.ok(result.rows, result.error)
+  assert.ok(result.rows.every(row => row.effort === 'high'))
+  assert.equal((await read(a)).inputModalities.includes('image'), false)
+  assert.equal((await read(b)).defaultMaxTokens, 3000)
+  const invalid = await rpc('setParams', { ids, params: { context: 2000 } })
+  assert.match(invalid.error, /上下文/)
+  assert.equal((await read(b)).context.contextWindow, 50000)
+  await rpc('setParams', { ids, params: { image: null, effort: 'auto' } })
+  assert.equal((await read(a)).inputModalities.includes('image'), true)
+  assert.equal([...keys.values()].filter(key => key === 'test-key').length, 2)
+})
+
+test('没有站点参数时只用同名的 DSH 内置规格作参考', hostOptions, async t => {
+  const { rpc } = await host(t)
+  const known = await rpc('inspect', { model: 'gpt-4.1' })
+  assert.ok(known.spec?.context > 0 && known.spec?.output > 0)
+  assert.equal(known.spec.sources.context, '参考')
+  const unknown = await rpc('inspect', { model: 'gpt-4.1-my-special-route' })
+  assert.equal(unknown.spec.context, undefined)
+})
+
+test('DSH 实际发送图片仅使用图文路由，跟随会话和关闭思考分别生效', hostOptions, async t => {
+  const { ctx, rpc } = await host(t)
+  const data = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+  const attachment = { attachmentId: 'pixel', width: 1, height: 1, mediaType: 'image/png', bytes: data.length }
+  ctx.provide('attachments', { imageHostPath: () => undefined, readImageRequest: async () => ({ ...attachment, data }) })
+  const input = { name: '文字', key: 'test-only', baseURL: 'https://mock.test/v1', api: 'openai-completions' }
+  await rpc('save', { ...input, model: 'plain' })
+  const saved = await rpc('save', { ...input, model: 'vision', image: true, remote: { efforts: ['low', 'high'] } })
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    requests.push(JSON.parse(init?.body ?? await url.text()))
+    const delta = { choices: [{ delta: { role: 'assistant', content: 'ok' }, finish_reason: null }] }
+    const end = { choices: [{ delta: {}, finish_reason: 'stop' }] }
+    return new Response([delta, end].map(item => 'data: ' + JSON.stringify(item) + '\n\n').join('') + 'data: [DONE]\n\n',
+      { headers: { 'content-type': 'text/event-stream' } })
+  })
+  async function send() {
+    const signal = new AbortController().signal
+    const call = await ctx.llm.prepareCall({ provider: PROVIDER, model: MODEL, reasoningEffort: 'high' }, signal)
+    const messages = [{ role: 'user', content: [{ type: 'text', text: '请看图' }, { type: 'image', attachment }] }]
+    const response = await Array.fromAsync(call.stream({ ...call.config, messages, signal }))
+    assert.equal(response.at(-1).reason.kind, 'stop', JSON.stringify(response.at(-1).reason))
+  }
+  await send()
+  assert.deepEqual(requests.map(item => item.model), ['vision'])
+  assert.equal(requests[0].reasoning_effort, 'high')
+  assert.ok(requests[0].messages.some(m => Array.isArray(m.content) && m.content.some(c =>
+    c.image_url?.url === 'data:image/png;base64,' + data.toString('base64'))))
+  const edited = await rpc('save', { ...saved.rows[1], effort: 'off' })
+  assert.ok(edited.rows, edited.error)
+  await send()
+  assert.ok(!requests[1].reasoning_effort || requests[1].reasoning_effort === 'none')
+})
+
+test('只调整上下文时自动适配输出默认值，整批恢复自动不保留旧覆盖', hostOptions, async t => {
+  const { rpc, ctx } = await host(t)
+  const request = { name: '测试', key: 'local', api: 'openai-completions', model: 'demo', baseURL: 'https://mock.test/v1',
+    remote: { context: 32000, output: 16000 }, context: 8000 }
+  const saved = await rpc('save', request)
+  assert.ok(saved.rows, saved.error)
+  const row = saved.rows[0]
+  const info = await ctx.llm.resolveModelInfo(row.provider, row.model)
+  assert.ok(info.defaultMaxTokens <= 8000)
+  const reset = await rpc('setParams', { ids: [row.id], params: { context: null } })
+  assert.ok(reset.rows, reset.error)
+  const newInfo = await ctx.llm.resolveModelInfo(row.provider, row.model)
+  assert.equal(newInfo.context.contextWindow, 32000)
+  assert.equal(newInfo.defaultMaxTokens, 16000)
+})
+
+test('导入已有模型时保留协议档位映射，单独测试也使用指定强度，恢复继承后撤销临时路由', hostOptions, async t => {
+  const { ctx, rpc } = await host(t)
+  const native = { apiKeyEnv: 'NATIVE_KEY', api: 'openai-completions', baseURL: 'https://sample.test/v1',
+    models: [{ id: 'local', input: ['text'], contextWindow: 1000000, reasoningEfforts: { low: 'low', max: 'high' } }] }
+  ctx.piAiProviders.register('native', native)
+  ctx.provide('settings', { configure: () => () => {}, describe: () => [{ ns: 'llm-pi-ai', value: { providers: { native } } }] })
+  let params
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    params = JSON.parse(init?.body ?? await url.text())
+    return Response.json({ error: { message: 'quota' } }, { status: 402 })
+  })
+  const saved = await rpc('save', { name: 'example', provider: 'native', model: 'local', image: true, effort: 'max' })
+  assert.ok(saved.rows, saved.error)
+  await rpc('test', { id: saved.saved })
+  assert.equal(params?.reasoning_effort, 'high')
+  assert.deepEqual((await ctx.llm.resolveModelInfo(PROVIDER, MODEL)).inputModalities, ['text', 'image'])
+  const edited = await rpc('save', { ...saved.rows[0], image: null, effort: 'auto' })
+  assert.ok(edited.rows, edited.error)
+  assert.deepEqual((await ctx.llm.resolveModelInfo(PROVIDER, MODEL)).inputModalities, ['text'])
+  assert.ok(!ctx.llm.listProviders().some(p => p.id.startsWith('asw-')))
+})
+
+test('输出留空显示 DSH 实际默认值，预览不覆盖会话上限，独立路由显示插件默认值', hostOptions, async t => {
+  const { ctx, rpc } = await host(t)
+  const native = { apiKeyEnv: 'NATIVE_KEY', api: 'openai-completions', baseURL: 'https://relay.test/v1',
+    models: [{ id: 'local', input: ['text', 'image'] }, { id: 'explicit', maxTokens: 6000 }] }
+  const providers = { relay: native, smaller: { ...native, defaultMaxTokens: 32000 } }
+  for (const [id, profile] of Object.entries(providers)) ctx.piAiProviders.register(id, profile)
+  ctx.provide('settings', { configure: () => () => {}, describe: () => [{ ns: 'llm-pi-ai', value: { providers } }] })
+  const draft = { provider: 'relay', model: 'local' }
+  const preview = async fields => {
+    const { spec } = await rpc('inspect', { ...draft, ...fields })
+    return [spec.sources.output, spec.output]
+  }
+  assert.deepEqual(await preview({}), ['DSH 默认', 128000])
+  assert.deepEqual(await preview({ provider: 'smaller' }), ['DSH 默认', 32000])
+  assert.deepEqual(await preview({ model: 'explicit' }), ['DSH', 6000])
+  assert.deepEqual(await preview({ remote: { output: 4096 } }), ['站点', 4096])
+  assert.deepEqual(await preview({ model: 'remote-only' }), ['插件默认', 8192])
+  assert.deepEqual(await preview({ image: false }), ['插件默认', 8192])
+  const saved = await rpc('save', { ...draft, name: '使用默认' })
+  assert.equal(saved.rows[0].output, null)
+  assert.equal(saved.rows[0].spec.output, undefined)
+  const sent = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const body = JSON.parse(init?.body ?? await url.text())
+    sent.push(body.max_completion_tokens ?? body.max_tokens)
+    return Response.json({ error: { message: 'quota' } }, { status: 402 })
+  })
+  for (const maxTokens of [undefined, 32768]) {
+    const signal = new AbortController().signal
+    const call = await ctx.llm.prepareCall({ provider: PROVIDER, model: MODEL, maxTokens }, signal)
+    const messages = [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }]
+    await Array.fromAsync(call.stream({ ...call.config, signal, messages }))
+  }
+  assert.deepEqual(sent, [128000, 32768])
+})
