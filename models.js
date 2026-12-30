@@ -15,14 +15,7 @@ export function modelSpec(item = {}) {
   const vision = item.image ?? item.supports_vision ?? item.vision ?? item.capabilities?.vision
   const image = Array.isArray(input) ? input.some(x => String(x).toLowerCase() === 'image')
     : typeof vision === 'boolean' ? vision : undefined
-  const offered = item.efforts ?? item.reasoning_efforts ?? item.reasoningEfforts ?? item.reasoning?.efforts
-    ?? item.supported_reasoning_efforts ?? item.thinking ?? item.reasoning
-    ?? (item.supported_parameters?.some?.(p => p === 'reasoning' || p === 'reasoning_effort') || undefined)
-  let efforts
-  if (Array.isArray(offered)) efforts = levels.filter(id => offered.some(e => (e?.id ?? e) === id))
-  else if (typeof offered === 'boolean') efforts = offered ? ['low', 'medium', 'high'] : []
-  else if (offered && typeof offered === 'object') efforts = levels.filter(id => Object.hasOwn(offered, id))
-  return Object.fromEntries(Object.entries({ context, output, image, efforts }).filter(([, value]) => value !== undefined))
+  return Object.fromEntries(Object.entries({ context, output, image }).filter(([, value]) => value !== undefined))
 }
 
 // DSH 的离线目录只按完整模型 ID 匹配。不要把供应商规格当成中转站实际开放的额度。
@@ -92,17 +85,13 @@ export function dshLimits(row, config, defaults, native) {
 }
 
 export function modelEntry(row, original, dsh) {
-  const { image, effort, spec = {} } = row
+  const { image, spec = {} } = row
   const automatic = key => row[key + 'Mode'] === 'dsh' ? dsh[key] : spec[key] ?? dsh[key]
   const window = row.context ?? automatic('context')
   const limit = row.output ?? Math.min(automatic('output'), window)
-  const offered = spec.efforts ?? []
-  const enabled = new Set(offered)
-  if (effort && effort !== 'auto') enabled.add(effort)
-  // 保存原提供商对不同思考档位的协议映射，例如 DSH 的 max 可能映射到 high。
-  const reasoningEfforts = enabled.size && !(enabled.size === 1 && enabled.has('off'))
-    ? Object.fromEntries([...enabled].map(id => [id, original?.reasoningEfforts?.[id] ?? (id === 'off' ? null : id)]))
-    : false
+  // DSH 在发出请求前会校验档位。完整注册七档，同时保留原提供商的协议映射。
+  const reasoningEfforts = Object.fromEntries(levels.map(id =>
+    [id, original?.reasoningEfforts?.[id] ?? (id === 'off' ? null : id)]))
   return { id: row.model, contextWindow: window, maxTokens: limit,
     input: (image ?? spec.image) ? ['text', 'image'] : ['text'], reasoningEfforts,
     ...(original?.compat && { compat: original.compat }) }

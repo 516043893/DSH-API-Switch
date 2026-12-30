@@ -20,151 +20,181 @@ window.__ModuleLoader__.load({
   --alert:color-mix(in srgb,#ec4955 72%,var(--ink));
   --success:color-mix(in srgb,#0cab77 68%,var(--ink));
   --amber:color-mix(in srgb,#ea9218 62%,var(--ink));
-  font:inherit; font-size:13px; line-height:1.5; color:var(--ink); display:flex; flex-direction:column;
-  gap:12px; max-width:720px; min-width:0; overflow-wrap:anywhere; container-type:inline-size
+  --control:34px;
+  font:inherit; font-size:13px; line-height:1.5; color:var(--ink); font-variant-numeric:tabular-nums;
+  max-width:720px; min-width:0; overflow-wrap:anywhere; container-type:inline-size;
+  display:flex; flex-direction:column; gap:14px
 }
-.asw svg { flex:none }
-.asw .with-icon,.asw .caption { display:inline-flex; gap:6px; align-items:center }
-.asw .caption { gap:10px }
-.asw .caption small { font-variant-numeric:tabular-nums }
-.asw .stats { display:grid; grid-template-columns:repeat(5,1fr); border-radius:12px; border:1px solid var(--line); padding:5px; gap:3px; background:var(--dsw-alias-settings-card-fill) }
-.asw .stats button { display:flex; align-items:center; justify-content:center; gap:9px; height:56px; border:0; padding:5px 0; border-radius:8px }
-.asw .stats button[aria-pressed=true] { background:color-mix(in srgb,var(--tone) 8%,transparent) }
-.asw .stats button:hover { background:color-mix(in srgb,var(--tone) 12%,transparent) }
-.asw .stat-icon { display:grid; place-items:center; width:30px; height:30px; border-radius:10px; background:color-mix(in srgb,var(--tone) 11%,transparent); color:var(--tone) }
-.asw .metric { display:flex; flex-direction:column; gap:1px; color:var(--muted); font-size:11px; line-height:15px; text-align:left }
-.asw .metric b { font-size:18px; line-height:22px; color:var(--ink); font-weight:600; font-variant-numeric:tabular-nums }
-.asw .all,.asw .current { --tone:var(--accent) }
-.asw .good { --tone:var(--success) }
-.asw .bad { --tone:var(--alert) }
-.asw .empty-quota,.asw .limited { --tone:var(--amber) }
-.asw .off,.asw .idle { --tone:var(--muted) }
 .asw * { box-sizing:border-box }
+.asw svg { flex:none }
 .asw h2,.asw h3,.asw p { margin:0 }
-.asw h2 { font-size:16px; font-weight:550 }
+.asw h2 { font-size:17px; font-weight:600; letter-spacing:-.25px }
 .asw h3 { font-size:14px; font-weight:550 }
-.asw .sub,.asw small,.asw .position { font-size:12px; color:var(--muted) }
-.asw .bar { display:flex; align-items:center; flex-wrap:wrap; gap:6px }
+.asw small,.asw .sub { color:var(--muted); font-size:12px; font-weight:400 }
+.asw .bar,.asw .with-icon,.asw .caption { display:flex; gap:8px; align-items:center; min-width:0 }
+.asw .bar { flex-wrap:wrap }
+.asw .with-icon { display:inline-flex; gap:5px; justify-content:center }
+.asw .flow,.asw .card,.asw .editor { display:flex; flex-direction:column; gap:14px; min-width:0 }
 .asw .flex { flex:1; min-width:0 }
 .asw .split { justify-content:space-between }
-.asw .card { padding:12px; border:1px solid var(--edge); border-radius:12px; background:var(--dsw-alias-settings-card-fill); display:flex; flex-direction:column; gap:10px }
-.asw button,.asw select,.asw input { font:inherit; font-size:12px; color:inherit; border:1px solid var(--edge); background:var(--panel); border-radius:7px; box-shadow:none; margin:0; padding:5px 8px; min-width:0; height:30px }
+.asw .clip { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; min-width:0 }
+.asw :is(button,select,input,textarea) {
+  font:inherit; font-size:13px; color:inherit; border:1px solid var(--edge); background:var(--panel);
+  border-radius:8px; padding:0 10px; height:var(--control); min-width:0; margin:0; box-shadow:none
+}
 .asw button,.asw select,.asw input[type=checkbox] { cursor:pointer }
-.asw button { background:transparent; line-height:18px; white-space:nowrap }
-.asw button:hover:not(:disabled) { background:var(--hover) }
-.asw button:disabled { opacity:.46; cursor:default }
-.asw :is(input,select,button):focus-visible { outline:2px solid var(--accent); outline-offset:1px }
-.asw input[type=checkbox] { appearance:auto; height:14px; width:14px; padding:0; accent-color:var(--accent); border-radius:4px; justify-self:center; flex:none }
-.asw button.primary { background:var(--dsw-alias-button-primary-fill); border-color:transparent; color:var(--dsw-alias-label-primary-foreground) }
-.asw button.primary:hover:not(:disabled) { background:var(--dsw-alias-button-primary-hover) }
-.asw button.flat { border-color:transparent; padding-inline:5px }
+.asw button { background:transparent; white-space:nowrap; font-weight:500; font-size:12px; display:inline-flex; align-items:center; justify-content:center; gap:5px }
+.asw button:hover:not(:disabled) { background:var(--hover); color:var(--ink) }
+.asw button:disabled { opacity:.42; cursor:default }
+.asw :is(input,select,textarea,button):focus-visible { outline:2px solid color-mix(in srgb,var(--accent) 28%,transparent); outline-offset:1px; border-color:var(--accent) }
+.asw :is(input,textarea)::placeholder { color:var(--muted); opacity:.85 }
+.asw input[type=checkbox] { appearance:auto; height:14px; width:14px; accent-color:var(--accent); justify-self:center; flex:none }
+.asw button.primary { background:var(--dsw-alias-button-primary-fill); color:var(--dsw-alias-label-primary-foreground); border-color:transparent; padding:0 15px }
+.asw button.primary:hover:not(:disabled) { background:var(--dsw-alias-button-primary-hover); color:var(--dsw-alias-label-primary-foreground) }
+.asw button.flat,.asw button.link { border-color:transparent; padding:0 5px }
+.asw button.square { width:var(--control); padding:0; color:var(--muted) }
 .asw button.danger,.asw .error { color:var(--alert) }
 .asw .ok { color:var(--success) }
 .asw .link { color:var(--accent) }
-.asw .form { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:12px }
-.asw .field { display:flex; flex-direction:column; gap:4px; min-width:0 }
-.asw .wide { grid-column:1/-1 }
-.asw .proxy-form { display:grid; gap:9px; padding:10px 12px; border-radius:10px; background:color-mix(in srgb,var(--accent) 5%,transparent) }
-.asw .proxy-form .form { gap:8px }
-.asw .proxy-form select { min-width:144px }
-.asw .proxy-mark { display:inline-flex; flex:none; align-items:center }
-.asw .name .proxy-mark svg { color:var(--accent) }
-.asw .empty { align-items:center; text-align:center; padding:30px 12px }
-.asw summary { cursor:pointer; font-weight:500 }
-.asw details p { margin-top:6px; font-size:12px }
-.asw progress { width:100%; height:4px; accent-color:var(--accent) }
-.asw time { flex:none; white-space:nowrap; font-variant-numeric:tabular-nums; color:var(--muted); margin-right:10px }
-.asw .search-box { flex:1; min-width:145px; position:relative; display:flex; align-items:center; color:var(--muted) }
-.asw .search-box svg { position:absolute; left:9px; pointer-events:none }
-.asw input.search { width:100%; padding-left:30px; color:var(--ink) }
+.asw .masked { -webkit-text-security:disc }
+.asw .notice { display:flex; justify-content:space-between; align-items:center; font-size:12px; color:var(--muted) }
+.asw progress { width:100%; height:3px; accent-color:var(--accent) }
+.asw .header { min-height:32px }
+.asw .header .back { height:28px; width:28px; margin-left:-5px; color:var(--muted) }
+.asw .header .primary { height:31px; padding:0 12px }
+.asw .popover > .more { border:0; height:30px; width:30px; padding:0 }
+.asw .header .popover { position:relative }
+.asw .popover .popup { position:absolute; top:calc(100% + 4px); right:0; padding:5px; background:var(--dsw-alias-settings-card-fill);
+  border-radius:10px; border:1px solid var(--line); box-shadow:0 5px 18px rgb(0 0 0 / .12); z-index:5; min-width:150px }
+.asw .popup button { width:100%; justify-content:flex-start; padding:0 9px; height:32px }
+.asw .popup .with-icon { gap:9px }
+.asw .dot { display:inline-block; width:6px; height:6px; background:var(--success); flex:none; border-radius:50% }
+.asw .running { display:flex; gap:6px; align-items:center; color:var(--muted); font-size:12px }
+.asw .groupbar { display:flex; gap:10px; align-items:center; min-width:0 }
+.asw .groupbar .select-box { width:clamp(112px,36%,190px) }
+.asw .groupbar .select-box select { height:32px; font-size:13px; font-weight:500; background:transparent }
+.asw .groupbar .manage { margin-left:auto; color:var(--muted) }
+.asw .groupbar .link { height:26px }
+.asw .tabs { display:flex; align-items:center; gap:22px; min-width:0; overflow-x:auto; scrollbar-width:thin; box-shadow:inset 0 -1px var(--line) }
+.asw .tabs button { color:var(--muted); border:none; border-radius:0; height:36px; padding:0 1px; gap:6px; font-size:13px; font-weight:400 }
+.asw .tabs button:hover:not(:disabled) { background:transparent; color:var(--ink) }
+.asw .tabs button[aria-pressed=true] { color:var(--ink); box-shadow:inset 0 -2px var(--ink); font-weight:550 }
+.asw .tabs button:focus-visible { outline-offset:-2px }
+.asw .tabs .count { font-weight:400; font-size:12px; color:var(--muted) }
+.asw .tabs .bad .count { color:var(--alert) }
+.asw .tabs .empty-quota .count { color:var(--amber) }
+.asw .stats { margin-top:-6px; gap:clamp(12px,4cqi,22px) }
 .asw .tools { gap:7px }
-.asw .tools :is(input,select,button) { height:32px; border-radius:8px; background:transparent; border-color:var(--line) }
-.asw .tools button.selected { background:var(--hint); color:var(--accent); border-color:transparent }
-.asw .table { border:1px solid var(--line); border-radius:12px; overflow:hidden; font-size:12px; font-variant-numeric:tabular-nums; background:var(--dsw-alias-settings-card-fill) }
-.asw .scroll { max-height:clamp(190px,calc(100dvh - 510px),490px); overflow:auto; scrollbar-width:thin; scroll-padding:38px 0 4px }
-.asw .tr {
-  display:grid; grid-template-columns:var(--pick, ) 24px [main] minmax(0,1fr) 108px 78px 30px;
-  align-items:center; column-gap:7px; grid-template-rows:36px; padding:0 10px;
-  box-shadow:inset 0 -1px var(--line)
-}
-.asw .batch-mode { --pick:17px }
-.asw .th { background:color-mix(in srgb,var(--ink) 3%,transparent); color:var(--muted); grid-template-rows:32px; font-size:11px }
-.asw .th .heading { display:flex; align-items:center; justify-content:space-between }
-.asw .tr .locate { font-size:11px; gap:4px; color:var(--accent); padding:0 5px }
-.asw .tr:not(.th):hover { background:var(--hover) }
-.asw .tr.active { background:var(--hint); box-shadow:inset 3px 0 var(--accent),inset 0 -1px var(--line) }
-.asw .site.open > .tr { position:sticky; top:0; z-index:1; background:var(--panel) }
-.asw .site.open > .tr.active { background:linear-gradient(var(--hint),var(--hint)),var(--panel) }
-.asw .site.open > .tr .name { color:var(--accent) }
-.asw .child { background:color-mix(in srgb,var(--ink) 1.7%,transparent) }
-.asw .clip { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; min-width:0 }
-.asw .position { text-align:center; font-size:11px; color:color-mix(in srgb,var(--muted) 85%,transparent) }
-.asw .tr button { border:0; display:flex; align-items:center; height:26px; padding:0 3px; gap:7px; text-align:left; font-weight:500; font-size:13px }
-.asw .tr button.name { width:100%; background:transparent }
-.asw .tr button.more { justify-content:center; font-size:17px; letter-spacing:1px; color:var(--muted) }
+.asw .search-box { position:relative; display:flex; flex:1; align-items:center; min-width:0; color:var(--muted) }
+.asw .search-box svg { position:absolute; left:10px; pointer-events:none }
+.asw input.search { width:100%; padding-left:32px; color:var(--ink); font-size:12px }
+.asw .tools .search { border-color:transparent }
+.asw .tools button { border-color:var(--edge); color:var(--muted) }
+.asw .tools button.selected { color:var(--accent); background:var(--hint); border-color:transparent }
+.asw .table { min-width:0; font-size:12px; margin-top:-5px }
+.asw .scroll { max-height:clamp(210px,calc(100dvh - 408px),540px); overflow:auto; scrollbar-width:thin; scroll-padding:36px 0 4px }
+.asw .tr { display:grid; grid-template-columns:var(--pick, ) [main] minmax(0,1fr) 100px 76px 26px;
+  align-items:center; column-gap:8px; grid-template-rows:36px; padding:0 3px 0 7px;
+  box-shadow:inset 0 -1px var(--line) }
+.asw .batch-mode { --pick:18px }
+.asw .th { color:var(--muted); grid-template-rows:31px; font-size:12px }
+.asw .th .heading { display:flex; align-items:center; gap:6px; min-width:0 }
+.asw .tr button.locate { color:var(--muted); padding:0 3px; height:22px }
+.asw .tr:not(.th):hover { background-color:var(--hover) }
+.asw .tr.active { box-shadow:inset 2px 0 var(--accent), inset 0 -1px var(--line) }
+.asw .site.open > .tr { position:sticky; top:0; z-index:1; background:var(--dsw-alias-settings-card-fill) }
+.asw .child .tr { grid-template-rows:34px }
+.asw .tr button { border:0; height:26px; padding:0 2px; gap:7px; justify-content:flex-start; min-width:0; text-align:left; font-size:13px }
+.asw .tr button.name { width:100%; background:transparent; overflow:hidden }
+.asw .tr button.more { justify-content:center; color:var(--muted) }
 .asw .tr button[aria-expanded=true].more { color:var(--accent); background:var(--hint) }
-.asw .tr button.key { padding-left:23px; font-size:12px; font-weight:400 }
-.asw .key b { font-weight:500; flex:none }
-.asw .key .model { color:var(--muted) }
+.asw .tr button.key { padding-left:23px; font-weight:400; gap:10px }
+.asw .name .model,.asw .name .quantity { font-size:12px; color:var(--muted); font-weight:400 }
+.asw .name .quantity { flex:none }
+.asw .name .keymask { color:var(--muted); font-size:11px }
 .asw .name svg { color:var(--muted) }
-.asw .mid { text-align:center; justify-self:center; max-width:100% }
-.asw .amount { text-align:right; font-size:12px; padding-right:5px }
-.asw .quantity { color:var(--muted) }
-.asw .state { display:inline-flex; align-items:center; gap:5px; justify-self:center; font-size:11px; white-space:nowrap; color:var(--tone); background:color-mix(in srgb,var(--tone) 10%,transparent); padding:2px 8px; line-height:16px; border-radius:6px; font-weight:500 }
-.asw .state:before { content:""; width:5px; height:5px; background:currentColor; border-radius:50% }
-.asw .state.idle { background:transparent }
-.asw .state.off { opacity:.78 }
-.asw .tr button.reason { grid-column:main/-1; align-items:baseline; color:var(--alert); padding:0 7px 4px 23px; margin-top:-4px; font-size:12px; line-height:17px; height:auto; min-height:22px; font-weight:400; gap:6px }
+.asw .proxy-mark { display:inline-flex; flex:none; align-items:center }
+.asw .mid,.asw .state { text-align:center; justify-self:center; max-width:100% }
+.asw .amount { text-align:right; font-size:12px; padding-right:4px }
+.asw .state { font-size:12px; white-space:nowrap; color:var(--muted) }
+.asw .state.current { color:var(--accent); font-weight:550 }
+.asw .state.bad { color:var(--alert) }
+.asw .state.limited,.asw .state.empty-quota { color:var(--amber) }
+.asw .issue-row { grid-column:main/-1; display:flex; align-items:center; gap:8px; margin:-3px 0 5px; min-width:0 }
+.asw .tr button.reason { flex:1; color:var(--alert); padding:1px 0 1px 23px; height:auto; min-height:22px; font-weight:400; gap:6px; font-size:12px; line-height:17px }
+.asw .tr button.retest { flex:none; font-size:12px; height:22px; padding:0 5px }
 .asw .tr button.reason.empty-quota,.asw .tr button.reason.limited { color:var(--amber) }
 .asw .tr button.reason:hover { background:transparent }
-.asw .tr button.reason:hover span { text-decoration:underline; text-underline-offset:2px }
+.asw .tr button.reason:hover span { text-decoration:underline }
 .asw .reason .body { flex:1; min-width:0; white-space:normal }
-.asw .reason time { font-size:11px; color:var(--muted); margin:0 }
-.asw .reason svg { align-self:center }
-.asw .reason b { flex:none; font-weight:550 }
-.asw .timeline { padding-bottom:4px }
-.asw .timeline summary { padding-right:9px; display:flex; gap:7px; align-items:center; font-size:12px; list-style:none }
-.asw .timeline summary::-webkit-details-marker { display:none }
-.asw .timeline summary svg:last-child { margin-left:auto }
-.asw .timeline[open] summary svg:last-child { transform:rotate(180deg) }
-.asw .timeline ol { margin:10px 0 0 7px; padding:0; list-style:none; font-size:12px }
-.asw .timeline li { position:relative; display:flex; align-items:baseline; padding:4px 5px 4px 16px; border-left:1px solid var(--edge) }
-.asw .timeline li:before { position:absolute; content:""; background:var(--accent); top:10px; left:-4px; width:7px; height:7px; border-radius:50% }
-.asw .timeline li:first-child:before { box-shadow:0 0 0 3px var(--hint) }
-.asw .actions,.asw .batch { padding:7px 10px; background:var(--panel); display:flex; flex-direction:column; gap:6px; border-top:1px solid var(--edge) }
-.asw .batch { border-radius:9px; border:1px solid var(--edge); background:var(--hint) }
-.asw .actions button,.asw .batch button,.asw .pager button,.asw .pager select { height:26px; padding:2px 7px; font-size:12px }
+.asw time { flex:none; white-space:nowrap; font-size:11px; color:var(--muted); margin-right:8px }
+.asw .empty { align-items:center; text-align:center; padding:36px 10px }
+.asw .actions,.asw .batch { padding:8px 10px; background:var(--panel); display:flex; flex-direction:column; gap:6px }
+.asw .actions .bar,.asw .batch .bar { gap:3px }
+.asw .actions button,.asw .batch button,.asw .pager button,.asw .pager select { height:26px; padding:2px 6px; font-size:12px; border-color:transparent }
 .asw .actions input[type=number],.asw .pager input { width:54px; height:26px; text-align:center; padding:1px 4px }
-.asw .pager { display:flex; gap:6px; align-items:center; justify-content:flex-end; padding:6px 9px; border-top:1px solid var(--edge); color:var(--muted); font-size:12px; flex-wrap:wrap }
-.asw .pager.inner { background:var(--panel) }
-.asw .warn { border-color:var(--alert) }
+.asw .batch { border-radius:8px; font-size:12px }
+.asw .batch.warn { color:var(--alert) }
+.asw .pager { display:flex; gap:6px; align-items:center; padding:8px 2px; color:var(--muted); flex-wrap:wrap; font-size:12px }
+.asw .pager select { background:transparent }
+.asw .pager.inner { background:var(--panel); padding-left:22px }
+.asw .pager button { font-size:18px; width:24px }
+.asw .timeline { padding:0; margin:0; list-style:none; max-height:380px; overflow:auto }
+.asw .timeline li { display:flex; align-items:baseline; gap:10px; padding:8px 0; border-bottom:1px solid var(--line) }
 
 /* 列表、分页、表单使用同一套箭头。选择框保留原生的键盘和菜单行为。 */
 .asw .select-box { position:relative; display:inline-flex; align-items:center; min-width:0; max-width:100% }
 .asw .select-box select,.asw .select-box .model-trigger { appearance:none; width:100%; padding-inline:10px 31px; text-align:left; text-overflow:ellipsis; overflow:hidden }
 .asw .select-box > svg { position:absolute; right:9px; color:var(--muted); pointer-events:none }
 .asw .select-box:focus-within > svg { color:var(--accent) }
-.asw .fold { border:1px solid var(--edge); border-radius:8px; min-width:0; overflow:hidden }
-.asw .fold summary { display:flex; align-items:center; gap:6px; list-style:none; padding:8px 9px 8px 10px; font-size:12px; user-select:none }
-.asw .fold summary:hover { background:var(--hover) }
-.asw .fold summary::-webkit-details-marker { display:none }
-.asw .fold summary small { font-weight:400 }
-.asw .fold summary .summary-value { margin-left:auto; min-width:0; max-width:55%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
-.asw .fold summary > svg { color:var(--muted) }
-.asw .fold[open] summary > svg:last-child,.asw .model-trigger[aria-expanded=true] + svg { transform:rotate(180deg) }
-.asw .fold > .form { padding:4px 10px 10px }
-.asw .fold .proxy-form { border-radius:0; background:var(--panel); padding:10px }
-.asw .editor { gap:9px }
-.asw .editor .form { gap:8px 12px }
-.asw .params > summary .summary-value { max-width:none; font-size:11px; font-variant-numeric:tabular-nums }
-.asw .params .summary-value span + span::before { content:' · '; color:var(--muted) }
-.asw .params[open] summary { background:var(--hint); margin-bottom:6px }
-.asw .params .form { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.asw .form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 14px; min-width:0 }
+.asw .field { display:flex; flex-direction:column; gap:5px; min-width:0; font-weight:450; font-size:13px }
+.asw .field :is(input,select,textarea) { font-weight:400 }
+.asw .wide { grid-column:1/-1 }
+.asw .footer { display:flex; justify-content:flex-end; align-items:center; gap:8px; padding-top:4px; flex-wrap:wrap }
+.asw .footer button { min-width:66px }
+.asw .key-input { display:flex; position:relative; min-width:0; align-items:center }
+.asw .key-input input { width:100%; padding-right:38px }
+.asw .key-input button { position:absolute; right:4px; width:28px; height:26px; color:var(--muted) }
+.asw .field .reveal { height:21px; color:var(--muted) }
+.asw .proxy-form { display:flex; flex-direction:column; gap:10px }
+.asw .proxy-form select { min-width:145px }
+.asw .editor .advanced { border-block:1px solid var(--line) }
+.asw .fold + .fold { border-top:1px solid var(--line) }
+.asw summary { cursor:pointer; user-select:none; list-style:none }
+.asw summary::-webkit-details-marker { display:none }
+.asw .fold > summary { display:flex; align-items:center; gap:7px; padding:10px 1px; font-size:13px }
+.asw .fold > summary > svg { color:var(--muted); transform:rotate(-90deg); order:-1 }
+.asw .fold[open] > summary > svg { transform:none }
+.asw .fold .summary-value { margin-left:auto; min-width:0; max-width:65%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; text-align:right }
+.asw .fold > :not(summary) { margin:2px 0 13px 21px }
+.asw .fold[open] summary { font-weight:500 }
 .asw .params .field small { font-size:11px }
-.asw .params .note { padding:0 10px 9px; font-size:11px; color:var(--muted) }
-.asw .params .note button { padding:0; height:auto; border:0; font-size:11px }
-.asw .params input::placeholder { color:var(--muted); opacity:1 }
-.asw .params .field :is(input,select) { font-variant-numeric:tabular-nums }
+.asw .params .note { font-size:12px; color:var(--muted) }
+.asw .params .note button { padding:0; height:auto; border:0 }
+.asw .params .note span { flex:1; min-width:160px }
+.asw .manage-row { border-bottom:1px solid var(--line); min-height:46px; padding:6px 0 }
+.asw .manage-row button { padding:0 6px; height:28px }
+.asw .manage-row .bar { gap:4px }
+.asw .manage-row .flex { min-width:min(100%,105px) }
+.asw .manage-row .group-title { gap:8px; flex-wrap:nowrap }
+.asw .manage-row .group-title small { flex:none }
+.asw .manage-row .group-title .clip { font-weight:500 }
+.asw .manage-row .small-action { color:var(--muted) }
+.asw .manage-row .edit-name { flex:1 }
+.asw .upload { width:100%; border:1px dashed var(--edge); height:92px; flex-direction:column; gap:6px; background:var(--panel); font-size:13px }
+.asw .file-actions { display:flex; gap:12px; justify-content:space-between; margin-top:-10px }
+.asw .file-actions button { padding:0 }
+.asw .upload .with-icon { gap:8px }
+.asw .file-pill { background:var(--panel); border-radius:8px; padding:6px 10px }
+.asw textarea { width:100%; min-height:100px; resize:vertical; font:12px/1.55 ui-monospace,monospace; padding:8px 10px }
+.asw .review { overflow:auto; max-height:260px; font-size:12px }
+.asw .review > div,.asw .review p { padding:7px 1px; border-bottom:1px solid var(--line) }
+.asw .review-head { font-size:13px; gap:14px }
+.asw .review-head b { font-size:15px; font-weight:550 }
+.asw .review .review-item { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.6fr); gap:10px }
+.asw .review-item .sub { text-align:right }
+.asw .hint { color:var(--muted); font-size:12px; line-height:1.7 }
 .asw .limits-list { margin-top:10px; font-size:12px }
 .asw .limits-list .limits-scroll { max-height:188px; overflow:auto; scrollbar-width:thin }
 .asw .limits-list table { width:100%; border-collapse:collapse; font-size:11px; line-height:1.5; font-variant-numeric:tabular-nums }
@@ -181,19 +211,18 @@ window.__ModuleLoader__.load({
   .asw .limits-list td[data-label]::before { content:attr(data-label); color:var(--muted) }
   .asw .limits-list td:last-child { padding-bottom:6px }
 }
-@container (max-width:405px) {
-  .asw .params .form { grid-template-columns:1fr }
-  .asw .params .summary-value span:last-child { display:none }
-}
 .asw .model-field { position:relative; display:grid; gap:4px; min-width:0 }
 .asw .model-field .link { height:auto; padding:0 2px; border:0 }
 .asw .model-row { display:flex; gap:8px; align-items:center; min-width:0 }
 .asw .model-row > :first-child { flex:1; min-width:0 }
 .asw .model-row .model-trigger { background:var(--panel) }
 .asw .model-row .model-trigger[aria-expanded=true] { border-color:var(--accent) }
-.asw .model-row > button { color:var(--accent); background:var(--hint); display:inline-flex; align-items:center; justify-content:center; gap:5px; padding-inline:10px }
+.asw .model-row > button { color:var(--muted); width:var(--control); padding:0 }
+.asw .model-row .model-trigger { justify-content:space-between; font-size:13px; font-weight:400; display:block }
+.asw .model-field .link { color:var(--muted) }
+.asw .model-row .model-trigger[aria-expanded=true] + svg { transform:rotate(180deg) }
 .asw .model-menu { position:absolute; top:calc(100% + 4px); inset-inline:0; z-index:2; border:1px solid var(--edge); background:var(--dsw-alias-settings-card-fill); padding:7px; border-radius:9px; box-shadow:0 6px 20px rgb(0 0 0 / .14); min-width:0 }
-.asw .model-menu.above { top:auto; bottom:35px }
+.asw .model-menu.above { top:auto; bottom:calc(100% - 18px) }
 .asw .model-menu .search-box { min-width:0; margin-bottom:4px }
 .asw .model-menu input.search:focus { outline:0; border-color:var(--accent) }
 .asw .model-options { max-height:158px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin }
@@ -202,30 +231,39 @@ window.__ModuleLoader__.load({
 .asw .model-options [aria-selected=true] { color:var(--accent); background:var(--hint); font-weight:550 }
 .asw .model-options [role=option] svg { margin-left:auto }
 .asw .model-options .sub { padding:9px; text-align:center }
-.asw .listHint { font-size:11px; color:var(--muted); display:flex; align-items:center; gap:5px; flex-wrap:wrap }
-@container (max-width:505px) {
-  .asw .tr { grid-template-columns:var(--pick, ) 18px [main] minmax(0,1fr) 82px 65px 24px; column-gap:4px; padding:0 5px }
-  .asw .tr button.key,.asw .tr button.reason { padding-left:10px }
-  .asw .tr button.name { font-size:12px; gap:4px }
-  .asw .state { padding:2px 5px; gap:3px }
-  .asw .stat-icon { width:24px; height:24px; border-radius:7px }
-  .asw .stats button { gap:5px }
-  .asw .tools { gap:5px }
-  .asw .tools .search-box { flex-basis:100% }
-  .asw .tools .select-box { margin-right:auto }
+@container (max-width:490px) {
+  .asw .tr { grid-template-columns:var(--pick, ) [main] minmax(0,1fr) 76px 58px 24px; column-gap:5px; padding:0 3px 0 5px }
+  .asw .tr button.key,.asw .tr button.reason { padding-left:13px }
+  .asw .tr button.name { font-size:12px; gap:5px }
+  .asw .name .keymask,.asw .site > .tr .name .model { display:none }
+  .asw .params .form,.asw .proxy-form .form { grid-template-columns:1fr }
+  .asw .tabs { gap:16px }
+  .asw .stats { gap:12px }
+  .asw .stats button { font-size:12px; gap:4px }
+  .asw .form { gap:10px }
+  .asw .manage-row { gap:2px }
+  .asw .manage-row .bar { gap:0 }
+  .asw .manage-row .group-title { gap:5px }
+  .asw .manage-row button { padding:0 4px }
 }
-@container (max-width:390px) {
-  .asw .position,.asw .stat-icon,.asw .state:before,.asw .heading .locate span span { display:none }
-  .asw .metric { align-items:center }
-  .asw .tr button.key,.asw .tr button.reason { padding-left:0 }
-  .asw .caption small { display:none }
-  .asw .tr { grid-template-columns:var(--pick, ) [main] minmax(0,1fr) 78px 58px 22px }
-  .asw .tr .reason time { display:none }
-  .asw .tr .reason[aria-expanded=true] time { display:block }
+@container (max-width:375px) {
+  .asw .groupbar { gap:4px }
+  .asw .tr { grid-template-columns:var(--pick, ) [main] minmax(0,1fr) 65px 49px 22px; column-gap:3px }
+  .asw .tr .reason:not([aria-expanded=true]) time,.asw .tools .with-icon > span { display:none }
+  .asw .tools button { width:var(--control); padding:0 }
+  .asw .tr button.key { padding-left:7px }
+  .asw .form { grid-template-columns:1fr }
+  .asw .form.identity { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .asw .manage-row .group-title { min-width:80px }
+  .asw .manage-row .row-controls { margin-left:auto }
+  .asw .tabs { gap:13px }
+  .asw .tabs.stats { gap:11px }
 }
 `
     const text = (value, cls = 'sub') => h('p', { className: cls }, value)
     const bar = (...children) => h('div', { className: 'bar' }, ...children)
+    const footer = (cancel, busy, ...actions) => h('div', { className: 'footer' },
+      button('取消', cancel, 'flat', busy), ...actions)
     const clock = time => new Date(time).toLocaleTimeString('zh-CN', { hour12: false })
     const button = (label, onClick, className = '', disabled = false, title = label) =>
       h('button', { type: 'button', onClick, className, disabled, title, 'aria-label': title }, label)
@@ -236,11 +274,14 @@ window.__ModuleLoader__.load({
     const paths = {
       globe: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M2 12h20 M12 2c6 5 6 15 0 20-6-5-6-15 0-20',
       direct: 'M4 12h16 M14 6l6 6-6 6',
-      all: 'M12 3 2 8l10 5 10-5z M2 12l10 5 10-5 M2 16l10 5 10-5',
-      good: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M7.5 12l3 3 6-6',
-      idle: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 6v6l4 2',
-      bad: 'M10.35 4a1.9 1.9 0 0 1 3.3 0l8.1 14a1.9 1.9 0 0 1-1.65 2.85H3.9A1.9 1.9 0 0 1 2.25 18z M12 9v4 M12 16.5h.01',
-      empty: 'M19 8V4H5a2.5 2.5 0 0 0 0 5h16v11H5a2.5 2.5 0 0 1-2.5-2.5v-11 M21 12h-4a2 2 0 0 0 0 4h4',
+      back: 'M19 12H5m7 7-7-7 7-7',
+      more: 'M5 12h.1M12 12h.1M19 12h.1',
+      eye: 'M2 12C6 3 18 3 22 12C18 21 6 21 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+      hide: 'M3 3l18 18M10 6c6-1 10 3 12 6l-3 4M6 6c-2 2-3 3-4 6 3 6 9 8 15 5M10 10a3 3 0 0 0 4 4',
+      settings: 'M4 7h6m4 0h6M4 17h10m4 0h2M14 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+      transfer: 'M4 7h15m-5-5 5 5-5 5M20 17H5m5-5-5 5 5 5',
+      edit: 'M15 5l4 4M4 20l5-1L21 7l-4-4L5 15z',
+      trash: 'M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7m4-7v7',
       refresh: 'M20 4v6h-6 M4 20v-6h6 M20 10a8.2 8.2 0 0 0-15.5-2 M4 14a8.2 8.2 0 0 0 15.5 2',
       search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6',
       target: 'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M12 1v5 M12 18v5 M1 12h5 M18 12h5 M12 11v2',
@@ -250,12 +291,14 @@ window.__ModuleLoader__.load({
       plus: 'M12 4v16 M4 12h16', import: 'M12 3v11 M7 9l5 5 5-5 M4 14v6h16v-6',
     }
     const icon = (name, size = 15) => h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': true },
-      h('path', { d: paths[name], stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' }))
+      h('path', { d: paths[name], stroke: 'currentColor', strokeWidth: name === 'more' ? 3.5 : 1.7, strokeLinecap: 'round', strokeLinejoin: 'round' }))
     const action = (name, label, onClick, disabled, style = '', title = label) =>
       button(h('span', { className: 'with-icon' }, icon(name), h('span', null, label)), onClick, style, disabled, title)
 
+    const eye = (shown, toggle) => button(icon(shown ? 'hide' : 'eye', 16),
+      () => toggle(!shown), 'flat reveal', false, shown ? '隐藏密钥' : '显示密钥')
     const proxyModes = { default: '跟随 DSH 默认设置', direct: '强制直连', custom: '自定义代理' }
-    const proxyTitle = proxy => proxy?.mode === 'custom' ? '代理 · ' + proxy.url : proxyModes[proxy?.mode ?? 'default']
+    const proxyTitle = proxy => proxy?.mode === 'custom' ? proxy.url || '自定义代理' : proxyModes[proxy?.mode ?? 'default']
 
     function ProxyMark({ proxy }) {
       if (!proxy || proxy.mode === 'default') return null
@@ -390,7 +433,8 @@ window.__ModuleLoader__.load({
         e.preventDefault()
       }
       return h('div', { className: 'model-field', onBlur: e => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false)
+        // 加载按钮被禁用时浏览器会触发失焦，快速返回的模型列表此时可能已经展开。
+        if (!e.target.disabled && !e.currentTarget.contains(e.relatedTarget)) setOpen(false)
       } },
         h('div', { className: 'bar split' },
           h('span', { className: 'bar' }, '模型', !!models.length && h('small', null, (source && !hint ? 'DSH 本地 ' : '') + models.length + ' 个可选')),
@@ -407,8 +451,9 @@ window.__ModuleLoader__.load({
                 'aria-label': '选择模型', 'aria-expanded': open, 'aria-haspopup': 'listbox', title: draft.model || '选择模型',
                 disabled: loading || busy, onClick: () => open ? close() : models.length ? show(models) : load() },
               draft.model || '请选择模型'), icon('down', 14)),
-          h('button', { type: 'button', disabled: loading || busy, onClick: load },
-            icon('refresh', 14), loading ? '获取中…' : draft.imported ? '获取全部模型' : models.length ? '刷新模型' : '获取模型')),
+          button(icon('refresh', 16), load, 'square', loading || busy, loading ? '获取中…' :
+            draft.imported ? '获取全部模型' : models.length ? '刷新模型' : '获取模型')),
+        loading && h('small', { role: 'status' }, '正在获取模型…'),
         !error && hint && h('small', { role: 'status' }, hint),
         error && h('small', { className: 'error', role: 'alert' }, error),
         open && h('div', { className: 'model-menu' + (above ? ' above' : '') },
@@ -424,7 +469,8 @@ window.__ModuleLoader__.load({
               text('未找到匹配模型，可以切换到手动输入。'))))
     }
 
-    const efforts = { auto: '跟随会话', off: '关闭', minimal: '极低', low: '低', medium: '中', high: '高', xhigh: '超高', max: '最大' }
+    // 仅调整显示名称，保存配置和请求仍使用小写档位 ID。
+    const efforts = { auto: '跟随会话', off: 'Off', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Xhigh', max: 'Max' }
     const automatic = { image: null, effort: 'auto', contextMode: 'auto', outputMode: 'auto', context: null, output: null }
     function forNewModel(draft) {
       return { ...automatic, contextMode: draft.contextMode === 'dsh' ? 'dsh' : 'auto',
@@ -510,7 +556,6 @@ window.__ModuleLoader__.load({
       const summary = [context, clipped ? context : output]
         .map((n, i) => (i ? '输出 ' : '上下文 ') + (n ? formatTokens(n) : '自动'))
       summary.push((values.image ?? spec.image) ? '图文' : values.image == null && spec.image == null ? '图片自动' : '纯文本', efforts[fixed])
-      const supported = spec.efforts?.map(level => efforts[level]).join(' / ')
       const fields = h('div', { className: 'form' },
         number('context', '上下文长度'),
         number('output', '最大输出 Token'),
@@ -520,31 +565,25 @@ window.__ModuleLoader__.load({
       const warning = preview?.error && text(preview.error, 'error')
       if (bulk) return h('div', { className: 'params' }, fields, warning,
         items.length > 0 && h(LimitTable, { items }))
+      const customized = ['context', 'output'].some(key => modeOf(key) !== 'auto') || fixed !== 'auto' || values.image != null
       return h('details', { className: 'fold params' },
         h('summary', null, '模型参数', h('small', { className: 'summary-value', title: summary.join(' · ') },
-          summary.map((label, i) => h('span', { key: i }, label))), icon('down', 14)),
+          customized ? summary.join(' · ') : '自动识别'), icon('down', 14)),
         fields, warning,
         !!clipped && h('div', { className: 'note' }, '输出上限随上下文收窄至 ' + formatTokens(context) + '，实际还需扣除输入。'),
         h('div', { className: 'note bar split' },
-          h('span', null, supported ? (spec.sources.efforts + '思考档位 · ' + supported) : '未识别思考档位，可按站点实际能力指定。'),
-          button('恢复自动', () => patch(automatic), 'link')),
-        fixed !== 'auto' && fixed !== 'off' && !spec.efforts?.includes(fixed) &&
-          h('div', { className: 'note' }, '该档位未经站点确认，强制使用可能导致请求失败。'))
+          h('span', null, fixed === 'auto' ? '思考强度可在会话中选择，实际支持情况由中转站决定。'
+            : '此密钥固定使用 ' + efforts[fixed] + '，优先于会话设置。'),
+          button('恢复自动', () => patch(automatic), 'link')))
     }
 
-    function Editor({ draft, set, choices, save, cancel, busy, call }) {
-      if (draft.params) return h('div', { className: 'card editor' },
-        h('h3', null, '批量设置模型参数 · ' + draft.ids.length + ' 把密钥'),
-        text('仅修改指定的参数。自动识别和跟随 DSH 都按每把密钥各自的模型取值。'),
-        h(ModelParams, { draft, set, call }),
-        bar(button('应用到 ' + draft.ids.length + ' 把密钥', save, 'primary', busy || !Object.keys(draft.params).length),
-          button('取消', cancel, '', busy)))
+    function Editor({ draft, set, choices, save, cancel, busy, call, groupOptions, paste = false }) {
+      const [reveal, setReveal] = useState(false)
       const proxyEditor = h(ProxyEditor, { draft, set, call, busy, key: draft.provider || draft.baseURL })
-      if (draft.ids) return h('div', { className: 'card' },
-        h('h3', null, '批量设置代理 · ' + draft.ids.length + ' 把密钥'),
-        text('保存后覆盖所选密钥的代理设置。选择「跟随 DSH 默认设置」可批量清除。'),
-        proxyEditor,
-        bar(button('应用到 ' + draft.ids.length + ' 把密钥', save, 'primary', busy), button('取消', cancel, '', busy)))
+      if (draft.ids) return h('div', { className: 'flow' },
+        text(draft.params ? '仅修改指定的参数。自动识别和跟随 DSH 都按各自的模型取值。' : '选择「跟随 DSH 默认设置」可批量清除代理。'),
+        draft.params ? h(ModelParams, { draft, set, call }) : proxyEditor,
+        footer(cancel, busy, button('应用到 ' + draft.ids.length + ' 把密钥', save, 'primary', busy || !!draft.params && !Object.keys(draft.params).length)))
       const change = field => value => set({ ...draft, [field]: value,
         ...(['baseURL', 'api', 'key'].includes(field) && { remote: undefined }) })
       const setModel = (model, remote) => set({ ...draft, ...(model !== draft.model && forNewModel(draft)), model,
@@ -562,24 +601,34 @@ window.__ModuleLoader__.load({
         set({ ...draft, ...forNewModel(draft), provider, name: item.name, model: item.models[0], remote: undefined })
       }
       return h('div', { className: 'card editor' },
-        h('h3', null, draft.id ? '编辑密钥' : draft.imported ? '从 DSH 导入' : '添加站点或密钥'),
-        h('div', { className: 'form' },
+        h('div', { className: 'form identity' },
           draft.imported && (draft.id ? text('来自 DSH · ' + draft.provider) :
             field('DSH 提供商', select(Object.fromEntries(choices.map(c => [c.provider, c.name + ' · ' + c.provider])), draft.provider, choose), true)),
-          field('名称 / 备注', input('name', '例如 主站'), true),
-          !draft.imported && field('基础 URL', input('baseURL', 'https://example.com/v1（省略 /chat/completions）', 'url'), true),
-          !draft.imported && field('API 协议', select(protocols, draft.api, change('api'))),
-          !draft.imported && field('API Key', input('key', draft.id ? '留空保留原密钥' : '仅由 DSH 保存', 'password'))),
-        h('details', { className: 'fold' },
-          h('summary', null, icon('globe', 14), '代理设置', h('small', null, '选填'),
-            h('small', { className: 'summary-value' }, draft.proxy?.mode === 'custom' ? draft.proxy.url || '自定义代理' : proxyTitle(draft.proxy)),
-            icon('down', 14)), proxyEditor),
+          field(paste ? '名称前缀' : '名称 / 备注', input('name', paste ? '默认用站点域名，自动编号' : '例如 主站'), !groupOptions),
+          groupOptions && field('所属分组', select(groupOptions, draft.group ?? 'default', change('group'), '所属分组')),
+          !draft.imported && field('API 协议', select(protocols, draft.api, change('api'), 'API 协议'), true),
+          !draft.imported && field('基础 URL', input('baseURL', 'https://example.com/v1', 'url'), true),
+          !draft.imported && !paste && h('div', { className: 'field wide' }, 'API Key',
+            h('div', { className: 'key-input' },
+              h('input', { 'aria-label': 'API Key', type: reveal ? 'text' : 'password', value: draft.key ?? '',
+                placeholder: draft.id ? '留空保留原密钥' : '粘贴 API Key', spellCheck: false, autoComplete: 'new-password',
+                onChange: e => change('key')(e.target.value) }), eye(reveal, setReveal))),
+          paste && h('div', { className: 'field wide' },
+            h('div', { className: 'bar split' }, 'API Key 列表', eye(reveal, setReveal)),
+            h('textarea', { 'aria-label': 'API Key 列表', value: draft.keys ?? '', autoComplete: 'off', spellCheck: false,
+              className: reveal || !draft.keys ? '' : 'masked', placeholder: '每行一把密钥，获取模型时只使用第一把',
+              onChange: e => set({ ...draft, keys: e.target.value,
+                key: e.target.value.trim().split(/\r?\n/, 1)[0].trim(), remote: undefined }) }))),
         h(ModelPicker, { draft, source, call, setModel, received, busy }),
-        h(ModelParams, { draft, set, call }),
-        field('余额查询', select(balances, draft.balance, change('balance'))),
+        h('div', { className: 'advanced' },
+          h(ModelParams, { draft, set, call }),
+          h('details', { className: 'fold' },
+            h('summary', null, '代理设置', h('small', { className: 'summary-value' }, proxyTitle(draft.proxy)), icon('down', 14)), proxyEditor),
+          h('details', { className: 'fold' },
+            h('summary', null, '余额查询', h('small', { className: 'summary-value' }, balances[draft.balance]), icon('down', 14)),
+            h('div', { className: 'bar' }, '查询方式', select(balances, draft.balance, change('balance'), '余额查询')))),
         draft.imported && text('沿用 DSH 的地址和凭据。模型参数仅在轮换中生效。'),
-        bar(button(draft.imported && !draft.id ? '确认导入' : '保存', save, 'primary', busy),
-          button('取消', cancel, '', busy)))
+        footer(cancel, busy, button(paste ? '预览导入' : draft.imported && !draft.id ? '确认导入' : '保存', save, 'primary', busy)))
     }
 
     const labels = { all: '全部状态', good: '正常', idle: '待命', bad: '异常', empty: '额度耗尽', off: '已停用' }
@@ -588,7 +637,7 @@ window.__ModuleLoader__.load({
       const result = status[row.id]?.result
       if (result === '断流') return 'bad'
       if (result === '额度不足' || status[row.id]?.depleted) return 'empty'
-      if (!result) return 'idle'
+      if (!result || result === '待命') return 'idle'
       return ['可用', '测试通过'].includes(result) ? 'good' : 'bad'
     }
 
@@ -620,7 +669,7 @@ window.__ModuleLoader__.load({
       if (!enabled.length) kind = 'off'
       else if (enabled.every(r => r.health === 'empty')) kind = 'empty'
       else if (enabled.length === missing) kind = 'bad'
-      else if (active) kind = 'current'
+      else if (active && !(rows.length === 1 && status[current]?.result === '待命')) kind = 'current'
       else if (missing) kind = 'limited'
       else if (enabled.some(r => r.health === 'good')) kind = 'good'
       const result = rows.length === 1 && status[rows[0].id]?.result
@@ -631,7 +680,7 @@ window.__ModuleLoader__.load({
     }
 
     // 站点折叠时只显示一条最新问题。展开后由每把密钥单独显示，避免重复。
-    function Reason({ rows, status }) {
+    function Reason({ rows, status, test, busy }) {
       const [open, setOpen] = useState(false)
       let latest
       for (const row of rows) {
@@ -644,12 +693,16 @@ window.__ModuleLoader__.load({
       const { row, result, http, time, message } = latest
       const detail = (rows.length > 1 ? row.keyMask + ' · ' : '') + message
       const stamp = new Date(time).toLocaleString('zh-CN', { hour12: false })
-      return h('button', {
-        type: 'button', className: 'reason ' + tone(row.health, result), 'aria-expanded': open,
-        title: (open ? '收起原因' : '展开原因') + ' · ' + stamp, onClick: () => setOpen(!open),
-      }, http && h('b', null, 'HTTP ' + http),
-      h('span', { className: open ? 'body' : 'clip flex' }, detail),
-      h('time', { title: stamp }, clock(time)), icon(open ? 'up' : 'down', 12))
+      return h('div', { className: 'issue-row' },
+        h('button', {
+          type: 'button', className: 'reason ' + tone(row.health, result), 'aria-expanded': open,
+          title: (open ? '收起原因' : '展开原因') + ' · ' + stamp, onClick: () => setOpen(!open),
+        }, http && h('b', null, 'HTTP ' + http),
+        h('span', { className: open ? 'body' : 'clip flex' }, detail),
+        h('time', { title: stamp }, clock(time)), icon(open ? 'up' : 'down', 12)),
+        // 折叠站点时只测试这条错误对应的密钥，避免请求整站。
+        h('button', { type: 'button', className: 'link retest', disabled: busy, onClick: () => test(row.id),
+          title: '向「' + row.name + '」发送一条简短模型请求，可能产生费用' }, '重新测试'))
     }
 
     function Check({ rows, selected, change, label }) {
@@ -683,6 +736,174 @@ window.__ModuleLoader__.load({
         button('移动', () => move(Number(value)), '', busy || !(value >= 1 && value <= count) || Number(value) === rank))
     }
 
+    function GroupManager({ data, run, busy, finish }) {
+      const [name, setName] = useState('')
+      const [edit, setEdit] = useState(null)
+      const [remove, setRemove] = useState(null)
+      const create = () => run('createGroup', { name }, () => setName(''))
+      return h('div', { className: 'card' },
+        bar(h('input', { value: name, className: 'flex', 'aria-label': '新分组名称', placeholder: '新分组名称',
+          onChange: e => setName(e.target.value), onKeyDown: e => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing && name.trim() && !busy) create()
+          } }), action('plus', '新建分组', create, busy || !name.trim(), 'primary')),
+        h('div', null, data.groups.map(({ id, name }, i) => {
+          const active = id === data.activeGroup
+          const move = position => run('moveGroup', { group: id, position })
+          const update = () => run('renameGroup', { group: id, name: edit.value }, () => setEdit(null))
+          return h('div', { className: 'bar manage-row', key: id },
+            edit?.id === id ? h('div', { className: 'bar edit-name' },
+              h('input', { autoFocus: true, value: edit.value, className: 'flex', 'aria-label': '修改分组名称',
+                onChange: e => setEdit({ id, value: e.target.value }), onKeyDown: e => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing && !busy) update()
+                } }), button('保存', update, 'primary', busy || !edit.value.trim()), button('取消', () => setEdit(null))) :
+            remove === id ? h('div', { className: 'bar' },
+              text('删除「' + name + '」后，组内 API 将移入「未分组」。' + (active ? '同时启用「未分组」。' : '')),
+              button('取消', () => setRemove(null)), button('确认删除', () => run('deleteGroup', { group: id }, () => setRemove(null)), 'danger', busy)) :
+            h('div', { className: 'bar flex group-title' },
+              h('span', { className: 'clip', title: name }, name), h('small', null, data.rows.filter(r => r.group === id).length + ' 把')),
+            edit?.id !== id && remove !== id && h('div', { className: 'bar row-controls' },
+              active ? h('span', { className: 'running' }, h('span', { className: 'dot' }), '已启用') :
+                button('启用', () => run('activateGroup', { group: id }), 'flat', busy),
+              button(icon('up'), () => move(i), 'flat small-action', busy || i === 0, '上移 ' + name),
+              button(icon('down'), () => move(i + 2), 'flat small-action', busy || i === data.groups.length - 1, '下移 ' + name),
+              button(icon('edit'), () => { setEdit({ id, value: name }); setRemove(null) }, 'flat small-action', busy || id === 'default', '改名 ' + name),
+              button(icon('trash'), () => { setRemove(id); setEdit(null) }, 'flat small-action', busy || id === 'default', '删除 ' + name)))
+        })),
+        text('一次只启用一个分组。删除分组后，组内的 API 会移到「未分组」。'),
+        h('div', { className: 'footer' }, button('完成', finish, 'primary', busy)))
+    }
+
+    function download(filename, content, type) {
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(new Blob([content], { type }))
+      link.download = filename
+      document.body.append(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+    }
+
+    // 添加与文件迁移共用批量粘贴、预览和确认流程，各标签独立保留草稿。
+    function EntryForms({ initial, save, call, run, busy, groupOptions, viewing, picked, cancel, imported, clearError }) {
+      const [mode, setMode] = useState(initial ? 'manual' : 'file')
+      const [manual, setManual] = useState(initial)
+      const [native, setNative] = useState(null)
+      const [catalog, setCatalog] = useState(null)
+      const [content, setContent] = useState('')
+      const [filename, setFilename] = useState('')
+      const [pasting, setPasting] = useState(false)
+      const [password, setPassword] = useState('')
+      const [repeat, setRepeat] = useState('')
+      const [group, setGroup] = useState('')
+      const [draft, setDraft] = useState({ api: 'openai-completions', balance: 'auto', group: 'default' })
+      const [scope, setScope] = useState(picked.length ? 'picked' : viewing)
+      const [kind, setKind] = useState('backup')
+      const [preview, setPreview] = useState(null)
+      const [fileError, setFileError] = useState('')
+      const file = useRef(null)
+      const format = /^[{\[]/.test(content.trim()) ? 'json' : 'csv'
+      const encrypted = kind === 'backup'
+      function changeTab(id) {
+        if (mode === id) return
+        setMode(id)
+        setPassword('')
+        setRepeat('')
+        setPreview(null)
+        setFileError('')
+        clearError()
+        if (id === 'dsh' && !catalog?.length) {
+          run('catalog', {}, ({ catalog }) => {
+            setCatalog(catalog)
+            const first = catalog[0]
+            if (first) setNative({ imported: true, name: first.name, provider: first.provider, model: first.models[0], balance: 'auto' })
+          })
+        }
+      }
+      const tab = (id, label) => h('button', { type: 'button', 'aria-pressed': mode === id,
+        disabled: busy, onClick: () => changeTab(id) }, label)
+      const field = (name, control) => h('label', { className: 'field' }, name, control)
+      const pass = (name, value, change) => field(name, h('input', { type: 'password', value, autoComplete: 'new-password',
+        onChange: e => change(e.target.value) }))
+      function check() {
+        const { key, keys, ...defaults } = draft
+        const request = mode === 'keys' ? { format: 'keys', content: keys ?? '', defaults, group: draft.group }
+          : { format, content, group, password }
+        run('previewImport', request, reply => setPreview({ ...reply, request }))
+      }
+      function saveFile() {
+        const selection = scope === 'picked' ? { ids: picked.map(r => r.id) } : scope === 'all' ? {} : { group: scope }
+        run('export', { ...selection, mode: kind, password: encrypted ? password : '' }, result => {
+          const name = 'dsh-api-switch-' + kind + '-' + new Date().toISOString().slice(0, 10) + '.json'
+          download(name, result.content, 'application/json')
+          cancel()
+        })
+      }
+      const sample = () => download('api-template.csv', '\uFEFF名称,基础地址,协议,API Key,模型,分组,启用\r\n示例,https://example.com/v1,openai-completions,,model-id,,是\r\n', 'text/csv;charset=utf-8')
+      function review() {
+        const { valid, total, duplicates, invalid, items, issues, newGroups } = preview
+        return h('div', { className: 'flow' },
+          h('div', { className: 'bar review-head' }, h('b', null, '共 ' + total + ' 条'), h('span', { className: 'ok' }, '可导入 ' + valid),
+            h('small', null, '重复 ' + duplicates + ' · 无效 ' + invalid + ' · 新分组 ' + newGroups)),
+          !!issues.length && h('details', { className: 'fold', open: invalid > 0 },
+            h('summary', null, '将跳过 ' + issues.length + ' 条', icon('down')),
+            h('div', { className: 'review' }, issues.map(i => h('p', { key: i.number }, '第 ' + i.number + ' 条 · ' + i.message)))),
+          !!items.length && h('div', { className: 'review' }, items.map(i => h('div', { key: i.number, className: 'review-item' },
+            h('span', null, h('b', null, i.name), ' · ', i.group), h('div', { className: 'sub' }, i.site + ' · ' + i.model)))),
+          text('仅追加新条目，保留已有配置。请确认站点和分组可信后再导入。'),
+          footer(cancel, busy, button('返回修改', () => { setPreview(null); clearError() }, '', busy),
+            button('确认导入 ' + valid + ' 条', () => run('commitImport', preview.request, imported), 'primary', busy || (!valid && !newGroups))))
+      }
+      return h('div', { className: 'flow transfer' },
+        initial ? h('div', { className: 'tabs' }, tab('manual', '手动添加'), tab('dsh', '从 DSH 导入'), groupOptions && tab('keys', '批量添加')) :
+          h('div', { className: 'tabs' }, tab('file', '文件导入'), tab('keys', '批量粘贴'), tab('export', '导出配置')),
+        preview ? review() :
+        mode === 'manual' ? h(Editor, { key: mode, draft: manual, set: setManual, save: () => save(manual), busy, cancel, call, groupOptions }) :
+        mode === 'dsh' ? native ? h(Editor, { key: mode, draft: native, choices: catalog, set: setNative,
+          save: () => save(native), busy, cancel, call, groupOptions }) :
+          !busy && text('请先在 DSH 模型设置中配置提供商和模型。') :
+        mode === 'keys' ? h(Editor, { draft, set: setDraft, save: check, busy, cancel, call, groupOptions, paste: true }) :
+        mode === 'export' ? h('div', { className: 'flow' },
+          field('导出范围', select({ all: '全部分组', ...(picked.length && { picked: '已勾选的 ' + picked.length + ' 条' }),
+            ...groupOptions }, scope, setScope, '导出范围')),
+          field('导出方式', select({ backup: '完整备份 · 密码加密', template: '配置模板 · 不含密钥和代理密码' }, kind, setKind, '导出方式')),
+          encrypted && h('div', { className: 'form' }, pass('备份密码', password, setPassword), pass('确认密码', repeat, setRepeat)),
+          encrypted && repeat && password !== repeat && text('两次输入的密码不一致。', 'error'),
+          text(encrypted ? '备份包含插件保存的密钥和代理密码，请妥善保管备份密码。' :
+            '模板不含密钥和代理密码，导入前请补齐相应字段。'),
+          text('DSH 模型仅保留提供商引用，需在新设备上配置同名提供商。'),
+          footer(cancel, busy, button('导出 JSON', saveFile, 'primary', busy || (encrypted && (!password.trim() || password !== repeat))))) :
+        h('div', { className: 'flow' },
+          !filename && !pasting && button(h('span', { className: 'flow' },
+            h('span', { className: 'with-icon' }, icon('import', 17), '选择文件'), h('small', null, '支持 JSON 和 CSV')),
+          () => file.current.click(), 'upload', busy, '选择文件'),
+          h('input', { type: 'file', hidden: true, ref: file, accept: '.json,.csv', onChange: async e => {
+            const source = e.target.files[0]
+            if (!source) return
+            e.target.value = ''
+            setFileError('')
+            setPasting(false)
+            setFilename('')
+            setContent('')
+            setPassword('')
+            try { setContent(await source.text()); setFilename(source.name); clearError() }
+            catch { setFileError('文件读取失败，请重新选择。') }
+          } }),
+          fileError && text(fileError, 'error'),
+          filename ? h('div', { className: 'bar file-pill' }, h('span', { className: 'flex clip', title: filename }, filename),
+            button('查看内容', () => { setFilename(''); setPasting(true) }, 'link flat'),
+            button('移除', () => { setFilename(''); setContent(''); setPassword(''); clearError() }, 'flat')) :
+          pasting && h('textarea', { autoFocus: true, value: content, 'aria-label': '文件内容', autoComplete: 'off', spellCheck: false,
+            placeholder: '也可直接粘贴 JSON 或带表头的 CSV 内容', onChange: e => setContent(e.target.value) }),
+          !filename && h('div', { className: 'file-actions' },
+            pasting ? button('选择文件', () => file.current.click(), 'link flat', busy)
+              : button('粘贴文本', () => setPasting(true), 'link flat', busy),
+            button('下载 CSV 示例', sample, 'link flat')),
+          field('导入到', select({ '': '按文件分组，缺省放入「未分组」', ...groupOptions }, group, setGroup, '导入到')),
+          format === 'json' && /"encrypted"\s*:\s*true/.test(content) && pass('备份密码', password, setPassword),
+          text('预览时会检查重复项和无效行。确认后自动创建缺少的分组并追加新配置。'),
+          footer(cancel, busy, button('预览导入', check, 'primary', busy || !content.trim()))))
+    }
+
     function Panel({ call }) {
       const [data, setData] = useState(null)
       const [notice, setNotice] = useState('')
@@ -690,7 +911,6 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState('')
       const [refreshing, setRefreshing] = useState(false)
       const [draft, setDraft] = useState(null)
-      const [choices, setChoices] = useState([])
       const [query, setQuery] = useState('')
       const [filter, setFilter] = useState('all')
       const [size, setSize] = useState(20)
@@ -702,10 +922,18 @@ window.__ModuleLoader__.load({
       const [menu, setMenu] = useState(null)
       const [confirm, setConfirm] = useState(null)
       const [target, setTarget] = useState(null)
+      const [view, setView] = useState(null)
+      const [destination, setDestination] = useState('default')
       const scroll = useRef(null)
+      const more = useRef(null)
       const version = useRef(0)
-      const rows = data?.rows ?? []
-      const groups = data ? groupsOf(data) : []
+      const folders = data?.groups ?? []
+      // DSH 可能先更新面板，重启前旧服务仍能管理原有 API，但没有分组和导入导出接口。
+      const groupOptions = data?.groups && Object.fromEntries(folders.map(g => [g.id, g.name]))
+      const viewing = groupOptions?.[view] ? view : data?.activeGroup
+      const active = viewing === data?.activeGroup
+      const rows = data?.rows.filter(r => r.group === viewing) ?? []
+      const groups = data ? groupsOf({ rows, status: data.status }) : []
       const keyword = query.trim().toLowerCase()
       const searching = !!keyword || filter !== 'all'
       const results = groups.map(group => ({
@@ -734,9 +962,25 @@ window.__ModuleLoader__.load({
         setInside({})
         setSelected(new Set())
       }
-      // 按完整的站点顺序定位，自动清除会遮住目标的筛选并翻到对应密钥页。
+      // 浏览和启用分离。查看其他组只影响面板，不改变对话的轮换范围。
+      function browse(group) {
+        setView(group)
+        setQuery('')
+        setFilter('all')
+        setBatchMode(false)
+        resetResults()
+      }
+      useEffect(() => {
+        if (menu !== 'more') return
+        const dismiss = event => { if (!more.current?.contains(event.target)) setMenu(null) }
+        document.addEventListener('pointerdown', dismiss)
+        return () => document.removeEventListener('pointerdown', dismiss)
+      }, [menu])
+      // 按组内完整的站点顺序定位，自动清除会遮住目标的筛选并翻到对应密钥页。
       function locate(id, source = data, siteOnly = false) {
-        const all = groupsOf(source)
+        const folder = source.rows.find(r => r.id === id)?.group
+        if (folder !== viewing) browse(folder)
+        const all = groupsOf({ rows: source.rows.filter(r => r.group === folder), status: source.status })
         const index = all.findIndex(g => g.rows.some(r => r.id === id))
         if (index < 0) return
         const group = all[index]
@@ -773,21 +1017,28 @@ window.__ModuleLoader__.load({
         setNotice('')
         setError('')
         closeActions()
-        setBusy(({ test: '正在测试连接', catalog: '正在读取模型' })[action] || '正在更新')
+        setBusy(({ test: '正在测试连接', catalog: '正在读取模型', previewImport: '正在检查配置',
+          commitImport: '正在导入配置', export: '正在生成备份' })[action] || '正在更新')
         try {
           const reply = await call({ ...payload, action })
           if (ticket !== version.current) return
           if (reply.error) return setError(reply.error)
           if (reply.rows) setData(reply)
-          if (reply.notice) setNotice(reply.notice)
+          if (reply.notice) {
+            setNotice(reply.notice)
+            // 测试提示是当次反馈，避免状态恢复后顶部还留着旧故障。
+            if (action === 'test') setTimeout(() => {
+              if (ticket === version.current) setNotice('')
+            }, 6000)
+          }
           done?.(reply)
         } catch { setError('无法连接自动轮换插件，请检查插件是否已启用。') }
         finally { if (ticket === version.current) setBusy('') }
       }
       useEffect(() => {
         run('get', {}, result => {
-          const missing = result.rows.filter(r => r.enabled && r.balance !== 'off' && !result.status[r.id]?.checked)
-          if (missing.length) refresh(missing)
+          const missing = result.rows.some(r => r.group === result.activeGroup && r.enabled && r.balance !== 'off' && !result.status[r.id]?.checked)
+          if (missing) refresh()
         })
       }, [])
       useEffect(() => {
@@ -809,30 +1060,22 @@ window.__ModuleLoader__.load({
       }
       function add(template) {
         // 同站新增只预填连接信息，不继承旧条目的 ID、凭据或 DSH 路由。
-        edit({ name: template?.name ?? '', baseURL: template?.baseURL ?? '', model: template?.model ?? '',
+        edit({ screen: 'add', initial: { name: template?.name ?? '', baseURL: template?.baseURL ?? '', model: template?.model ?? '',
           api: protocols[template?.api] ? template.api : 'openai-completions', balance: template?.balance ?? 'auto',
           contextMode: template?.contextMode, outputMode: template?.outputMode,
-          context: template?.context, output: template?.output, image: template?.image, effort: template?.effort })
+          context: template?.context, output: template?.output, image: template?.image, effort: template?.effort } })
       }
-      function load() {
-        run('catalog', {}, ({ catalog }) => {
-          if (!catalog.length) return setError('未找到可用模型，请先在 DSH 的模型设置中配置。')
-          setChoices(catalog)
-          const first = catalog[0]
-          edit({ imported: true, name: first.name, provider: first.provider, model: first.models[0], balance: 'auto' })
-        })
-      }
-      function save() {
-        if (draft.ids) return run(draft.params ? 'setParams' : 'setProxy', draft, () => {
+      function save(fields = draft) {
+        if (fields.ids) return run(fields.params ? 'setParams' : 'setProxy', fields, () => {
           setDraft(null)
           setSelected(new Set())
           setBatchMode(false)
         })
-        run('save', draft, result => {
+        run('save', fields, result => {
           setDraft(null)
           const row = result.rows.find(r => r.id === result.saved)
           locate(result.saved, result)
-          if (row?.enabled && row.balance !== 'off') refresh([row])
+          if (row?.group === result.activeGroup && row.enabled && row.balance !== 'off') refresh([row])
         })
       }
       function change(list, checked) {
@@ -867,13 +1110,19 @@ window.__ModuleLoader__.load({
           button(prefix + '停用', () => batch('disable', list), '', !!busy || list.every(r => !r.enabled)),
           button('模型参数', () => edit({ ids: ids(list), params: {} }), '', !!busy),
           button('设置代理', () => edit({ ids: ids(list), proxy: { mode: 'custom' } }), '', !!busy),
+          groupOptions && button('移动分组', () => {
+            setDestination(folders.find(g => g.id !== viewing)?.id ?? 'default')
+            edit({ screen: 'move', ids: ids(list) })
+          }, '', !!busy || folders.length < 2),
           button('刷新余额', () => refresh(list), '', refreshing || list.every(r => r.balance === 'off')),
           button('删除', () => remove(list), 'danger', !!busy))
       }
       function menuButton(id, label) {
         return h('button', { type: 'button', 'aria-expanded': menu === id, 'aria-label': label, title: label,
-          className: 'more', onClick: () => { setConfirm(null); setMenu(menu === id ? null : id) } }, '⋯')
+          className: 'more', onClick: () => { setConfirm(null); setMenu(menu === id ? null : id) } }, icon('more', 17))
       }
+      const test = id => run('test', { id })
+      const reason = list => h(Reason, { rows: list, status: data.status, test, busy: !!busy })
       function actions(group, member) {
         const site = !member
         const row = member ?? group.rows[0]
@@ -888,8 +1137,8 @@ window.__ModuleLoader__.load({
               proxyTitle(row.proxy), state?.result, state?.amount, state?.checked && clock(state.checked)].filter(Boolean).join(' · ')),
           site ? bar(button('＋ 添加密钥', () => add(row), 'primary', !!busy || !row.baseURL,
               row.baseURL ? '在本站添加密钥' : 'DSH 未提供基础地址，请通过添加站点手动填写'), controls(group.rows, true)) :
-            bar(row.enabled && id !== data.current && button('设为当前', () => run('select', { id }), 'primary', !!busy),
-              button('测试', () => run('test', { id }), '', !!busy, '发送一条简短模型请求，可能产生费用'),
+            bar(active && row.enabled && id !== data.current && button('设为当前', () => run('select', { id }), 'primary', !!busy),
+              button('测试', () => test(id), '', !!busy, '发送一条简短模型请求，可能产生费用'),
               button('编辑', () => edit(row), '', !!busy),
               button('查询余额', () => refresh([row]), '', refreshing || row.balance === 'off'),
               button(row.enabled ? '停用' : '启用', () => run('toggle', { id }), '', !!busy),
@@ -908,15 +1157,15 @@ window.__ModuleLoader__.load({
         return h('div', { key: id },
           h('div', { className: 'tr child' + (id === data.current ? ' active' : ''), 'data-row': id },
             check([row], '选择密钥 ' + row.name + ' ' + row.keyMask),
-            h('span', { className: 'position' }, row.rank),
             h('button', { type: 'button', className: 'name key', title: description,
               onClick: () => setMenu(menu === id ? null : id) },
-              h('b', null, row.keyMask), h(ProxyMark, { proxy: row.proxy }), h('span', { className: 'clip' }, row.name, h('span', { className: 'model' }, ' · ' + row.model)),
+              h('span', { className: 'clip' }, row.name, h('span', { className: 'model' }, ' · ' + row.model)),
+              h(ProxyMark, { proxy: row.proxy }), h('span', { className: 'keymask' }, row.keyMask),
               row.imported && h('small', { className: 'link' }, 'DSH')),
             amount(row),
             h(State, { rows: [row], current: data.current, status: data.status }),
             menuButton(id, '密钥操作 ' + row.name + ' ' + row.keyMask),
-            h(Reason, { rows: [row], status: data.status })),
+            reason([row])),
           menu === id && actions(group, row))
       }
       function countKeys(list) { return list.length + ' 把密钥' }
@@ -935,18 +1184,18 @@ window.__ModuleLoader__.load({
           setTarget(site)
         }
         return h('div', { key: site, className: open ? 'site open' : 'site' },
-          h('div', { className: 'tr' + (active ? ' active' : ''), 'data-row': site },
+          h('div', { className: 'tr' + (active && !open ? ' active' : ''), 'data-row': site },
             check(matches, '选择本站匹配的全部密钥 ' + name),
-            h('span', { className: 'position' }, group.rank),
             h('button', { type: 'button', className: 'name', 'aria-expanded': open, title: site, onClick: toggle },
               icon(open ? 'down' : 'right', 13), h('span', { className: 'clip' }, name),
+              group.rows.length > 1 && h('span', { className: 'quantity' },
+                '(' + (matches.length === group.rows.length ? matches.length : matches.length + '/' + group.rows.length) + ')'),
+              !open && matches.length === 1 && h('span', { className: 'clip model' }, matches[0].model),
               !open && matches.length === 1 && h(ProxyMark, { proxy: matches[0].proxy })),
-            group.rows.length === 1 && !open ? amount(group.rows[0]) :
-              h('span', { className: 'amount quantity', title: '已启用 ' + group.rows.filter(r => r.enabled).length + ' 把' },
-              matches.length === group.rows.length ? matches.length + ' 把' : matches.length + ' / ' + group.rows.length + ' 把'),
-            h(State, { rows: matches, current: data.current, status: data.status }),
+            !open && matches.length === 1 ? amount(matches[0]) : h('span', { className: 'amount sub' }, !open && '—'),
+            open ? h('span') : h(State, { rows: matches, current: data.current, status: data.status }),
             menuButton(site, '站点操作 ' + name),
-            !open && h(Reason, { rows: matches, status: data.status })),
+            !open && reason(matches)),
           menu === site && actions(group),
           open && matches.slice(index * size, (index + 1) * size).map(r => keyRow(r, group)),
           open && pager(matches.length, size, index, jump))
@@ -956,43 +1205,80 @@ window.__ModuleLoader__.load({
       const total = kind => healths.filter(value => value === kind).length
       const selectedPage = visible.flatMap(group => group.matches)
       const manual = confirm?.filter(r => !r.imported).length
+      const cancel = () => { setDraft(null); setError('') }
+      function renderDraft() {
+        if (draft.screen === 'groups') return h(GroupManager, { data, run, busy: !!busy, finish: () => {
+          cancel()
+          browse(data.activeGroup)
+        } })
+        if (draft.screen === 'move') return h('div', { className: 'card' },
+          h('label', { className: 'field' }, '目标分组', select(Object.fromEntries(folders.filter(g => g.id !== viewing)
+            .map(g => [g.id, g.name])), destination, setDestination, '目标分组')),
+          text('保留密钥和模型参数，当前启用的分组不变。'),
+          footer(cancel, !!busy, button('确认移动', () => run('setGroup', { group: destination, ids: draft.ids }, () => {
+            cancel()
+            browse(destination)
+            setNotice('已移动 ' + draft.ids.length + ' 把密钥至「' + groupOptions[destination] + '」。')
+          }), 'primary', !!busy)))
+        if (draft.screen === 'history') return data.log.length ? h('ol', { className: 'timeline' }, data.log.map((event, i) =>
+          h('li', { key: i }, h('time', null, clock(event.time)), h('span', null, event.text)))) : text('本次启动后还没有切换记录。')
+        if (draft.screen === 'transfer' || draft.screen === 'add') return h(EntryForms, { initial: draft.initial, save, run, call, busy: !!busy, groupOptions, viewing,
+          picked, cancel, clearError: () => setError(''), imported: result => {
+            cancel()
+            const first = result.rows.find(r => r.id === result.saved)
+            browse(result.activeGroup !== data.activeGroup ? result.activeGroup : first?.group ?? result.activeGroup)
+          } })
+        return h(Editor, { draft, set: setDraft, save: () => save(draft), call, cancel, groupOptions, busy: !!busy })
+      }
+      const titles = { add: '添加 API', groups: '管理分组', transfer: '导入导出', history: '最近切换记录', move: '移动分组' }
+      const title = draft ? titles[draft.screen] ?? (draft.ids ? draft.params ? '批量设置模型参数' : '批量设置代理' : '编辑 API') : 'API 自动轮换'
       return h('section', { className: 'asw', onKeyDown: e => {
-        if (e.key === 'Escape' && (draft || menu || confirm)) {
+        if (e.key === 'Escape' && !busy && (draft || menu || confirm)) {
           e.stopPropagation()
           closeActions()
-          setDraft(null)
+          cancel()
         }
       } }, h('style', null, css),
-        h('div', { className: 'bar split' }, h('div', { className: 'caption' }, h('h2', null, 'API 自动轮换'),
-          !draft && !!rows.length && h('small', null, countKeys(rows) + (total('off') ? ' · 已停用 ' + total('off') : ''))),
-          data && !draft && bar(action('import', '从 DSH 导入', load, !!busy), action('plus', '添加站点', () => add(), !!busy, 'primary'))),
+        h('div', { className: 'bar header split' },
+          h('div', { className: 'caption' }, draft && button(icon('back', 18), cancel, 'back flat', !!busy, '返回'),
+            h('h2', null, title)),
+          data && !draft && bar(action('plus', '添加', () => add(), !!busy, 'primary', '添加 API'),
+            h('div', { className: 'popover', ref: more }, menuButton('more', '更多操作'),
+              menu === 'more' && h('div', { className: 'popup' },
+                groupOptions && action('transfer', '导入导出', () => edit({ screen: 'transfer' }), !!busy, 'flat'),
+                action('history', '最近切换记录', () => edit({ screen: 'history' }), !!busy, 'flat'))))),
         busy && h('div', { role: 'status' }, text(busy + '…'), h('progress', { 'aria-label': busy })),
         error && h('div', { role: 'alert', className: 'error' }, error, !data && button('重试', () => run('get'))),
-        notice && !draft && bar(h('span', { role: 'status' }, notice), button('×', () => setNotice(''), 'flat', false, '关闭提示')),
-        draft && h(Editor, { draft, set: setDraft, choices, save, call, cancel: () => { setDraft(null); setError('') }, busy: !!busy }),
-        !draft && data && !rows.length && h('div', { className: 'card empty' }, h('h3', null, '尚未添加中转站'),
-          text('添加 API 地址和密钥，或直接使用 DSH 中已有的模型。')),
-        !draft && !!rows.length && h('div', { className: 'stats', role: 'group', 'aria-label': '状态概览' },
-          ['all', 'good', 'idle', 'bad', 'empty'].map(kind => {
-            const label = kind === 'all' ? '站点' : kind === 'empty' ? '耗尽' : labels[kind]
-            const count = kind === 'all' ? groups.length : total(kind)
+        notice && !draft && h('div', { className: 'notice' }, h('span', { role: 'status' }, notice), button('×', () => setNotice(''), 'flat', false, '关闭提示')),
+        draft && renderDraft(),
+        !draft && data && !groupOptions && text('DSH 正在运行旧版插件。请在任务结束后完全退出并重新打开 DSH，启用分组和导入导出。'),
+        !draft && groupOptions && h('div', { className: 'groupbar' },
+          select(groupOptions, viewing, browse, '浏览分组'),
+          active ? h('span', { className: 'running' }, h('span', { className: 'dot' }), '已启用') :
+            button('启用此组', () => run('activateGroup', { group: viewing }), 'link', !!busy),
+          action('settings', '管理分组', () => edit({ screen: 'groups' }), !!busy, 'manage flat')),
+        !draft && groupOptions && !rows.length && h('div', { className: 'card empty' }, h('h3', null, '此分组暂无 API'),
+          text('添加或导入时选择「' + groupOptions[viewing] + '」，也可从其他分组批量移动。')),
+        !draft && !!rows.length && h('div', { className: 'tabs stats', role: 'group', 'aria-label': '状态筛选' },
+          ['all', 'good', 'bad', 'empty', 'idle', 'off'].map(kind => {
+            const label = kind === 'all' ? '全部' : kind === 'empty' ? '耗尽' : labels[kind]
+            const count = kind === 'all' ? rows.length : total(kind)
+            if (!count && filter !== kind && (kind === 'idle' || kind === 'off')) return null
             return h('button', {
-              type: 'button', key: kind, className: tone(kind), 'aria-pressed': filter === kind,
-              title: kind === 'all' ? '查看全部站点' : '筛选' + label + '的密钥',
+              type: 'button', key: kind, className: count ? tone(kind) : '', 'aria-pressed': filter === kind,
+              title: label + ' · ' + count + ' 把密钥',
               onClick: () => {
                 if (kind === 'all') setQuery('')
                 filterBy(filter === kind ? 'all' : kind)
               },
-            }, h('span', { className: 'stat-icon' }, icon(kind, 17)),
-            h('span', { className: 'metric' }, label, h('b', null, count)))
+            }, label, h('span', { className: 'count' }, count))
           })),
         !draft && !!rows.length && h('div', { className: 'bar tools' },
           h('label', { className: 'search-box' }, icon('search'),
             h('input', { className: 'search', type: 'search', placeholder: '搜索站点、模型或密钥尾号', 'aria-label': '搜索',
               value: query, onChange: e => { setQuery(e.target.value); resetResults() } })),
-          select(labels, filter, filterBy, '状态筛选'),
-          action('refresh', refreshing ? '刷新中…' : '刷新余额', () => refresh(), refreshing, '', '刷新全部启用项的余额'),
-          action('check', batchMode ? '退出批量' : '批量管理', toggleBatch, !!busy, batchMode ? 'selected' : '')),
+          button(icon('refresh', 16), () => refresh(rows.filter(r => r.enabled)), 'square', refreshing, refreshing ? '刷新中…' : '刷新余额'),
+          action('check', batchMode ? '退出' : '批量', toggleBatch, !!busy, batchMode ? 'selected' : '', batchMode ? '退出批量' : '批量管理')),
         !draft && confirm && h('div', { className: 'batch warn', role: 'alert' },
           text('确认删除 ' + (confirm.length === 1 ? confirm[0].name + ' ' + confirm[0].keyMask : countKeys(confirm)) + '？' +
             (manual ? '将清除插件保存的 ' + manual + ' 份凭据。' : '') + (manual < confirm.length ? 'DSH 原配置保留。' : '')),
@@ -1001,21 +1287,15 @@ window.__ModuleLoader__.load({
           h('div', { className: 'bar split' }, h('b', null, '已选 ' + picked.length), controls(picked, false),
             button('取消选择', () => setSelected(new Set()), 'flat'))),
         !draft && !!rows.length && h('div', { className: batchMode ? 'table batch-mode' : 'table' },
-          h('div', { className: 'tr th' }, check(selectedPage, '选择本页站点的全部匹配密钥'), h('span', { className: 'position' }, '#'),
-            h('div', { className: 'heading' }, '站点 / 密钥',
-              action('target', '定位当前', () => locate(data.current), !data.current, 'locate')),
-            h('span', { className: 'amount' }, '数量 / 余额'),
-            h('span', { className: 'mid' }, '状态'), h('span', { className: 'mid' }, '操作')),
+          h('div', { className: 'tr th' }, check(selectedPage, '选择本页站点的全部匹配密钥'),
+            h('div', { className: 'heading' }, '站点 / 模型',
+              active && data.current && button(icon('target', 14), () => locate(data.current), 'locate', false, '定位当前')),
+            h('span', { className: 'amount' }, '余额'),
+            h('span', { className: 'mid' }, '状态'), h('span')),
           h('div', { className: 'scroll', ref: scroll },
             visible.length ? visible.map(siteRow) : h('div', { className: 'empty' }, text('没有符合条件的密钥。'),
               button('清除筛选', () => { setQuery(''); setFilter('all'); resetResults() }, 'link flat'))),
-          pager(results.length, size, currentPage, go, n => { setSize(n); resetResults() })),
-        !draft && data && h('div', { className: 'listHint' },
-          '会话中选择「自动轮换」。切换会发送请求上下文，请只启用可信站点。'),
-        !draft && data && h('details', { className: 'timeline' },
-          h('summary', null, icon('history'), '最近切换记录', h('small', null, data.log.length), icon('down', 13)),
-          data.log.length ? h('ol', null, data.log.map((event, i) => h('li', { key: i },
-            h('time', null, clock(event.time)), h('span', null, event.text)))) : text('本次启动后还没有切换记录。')))
+          pager(results.length, size, currentPage, go, n => { setSize(n); resetResults() })))
     }
     // 原生错误行显示中断提示。按钮只改变后续请求的起点，不触发重发。
     function SwitchButton({ requestId, call, turn, useChat }) {

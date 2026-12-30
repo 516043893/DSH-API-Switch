@@ -1,3 +1,6 @@
+import { setTimeout as delay } from 'node:timers/promises'
+import { levels } from './models.js'
+
 export const PROVIDER = 'dsh-api-switch'
 export const MODEL = 'auto'
 const interruptedMessage = '当前中转站响应中断，为避免切换 API 导致缓存失效及额外费用，已停止自动轮换。请手动重试或切换中转站。'
@@ -6,7 +9,15 @@ const noRetry = Object.freeze({
   initialDelayMs: 500, maxDelayMs: 10000, jitterRatio: 0,
 })
 
-export function failureLabel({ code, status = Number(String(code).match(/^HTTP_(\d+)$/)?.[1]), message = '' }) {
+// 只读响应状态或错误开头的状态码，避免把正文中提到的另一跳 HTTP 错误当成本次状态。
+const statusPrefix = /^(?:HTTP\s*|(?:[\w.-]+\s+)?API error\s*)?\(?([45]\d\d)\)?(?:\s*[:：-]\s*|\s+|$)/i
+function httpStatus({ status, code, message }) {
+  const value = Number(status || /^HTTP_(\d+)$/.exec(code)?.[1] || statusPrefix.exec(String(message).trim())?.[1])
+  return Number.isInteger(value) && value >= 400 && value < 600 ? value : undefined
+}
+
+export function failureLabel(failure, status = httpStatus(failure)) {
+  const { code, message = '' } = failure
   if (code === 'PROXY') return '代理异常'
   if (code === 'ABORTED') return '已取消'
   if (code === 'CONTEXT_WINDOW_EXCEEDED' || /context (window|length)|上下文.{0,4}(过长|超限)/i.test(message)) return '上下文超限'
@@ -15,12 +26,12 @@ export function failureLabel({ code, status = Number(String(code).match(/^HTTP_(
   if (status === 401 || status === 403 || /AUTH|CREDENTIAL|TOKEN_INVALID/.test(code)) return '鉴权失败'
   if (status === 404 || code === 'MODEL_UNSUPPORTED' || /model.{0,32}(not found|not available|does not exist)|无可用渠道|不支持该模型/i.test(message)) return '模型或地址不可用'
   if (code === 'NO_ADAPTER') return '原配置已移除'
+  if (status >= 500 || (!status && code === 'SERVER')) return '服务异常'
   if (code === 'TIMEOUT' || status === 408 || /timed? ?out|timeout/i.test(message)) return '请求超时'
-  if (code === 'TRANSPORT' || /fetch failed|connection error/i.test(message)) return '连接失败'
-  if (status >= 500 || code === 'SERVER') return '服务异常'
+  if (!status && (code === 'TRANSPORT' || /fetch failed|connection error/i.test(message))) return '连接失败'
   if (code === 'STREAM_CLOSED') return '断流'
   if (code === 'EMPTY_RESPONSE') return '空响应'
-  return status ? '请求失败 HTTP ' + status : '请求失败'
+  return '请求失败'
 }
 
 const explanations = {
@@ -38,21 +49,20 @@ const explanations = {
 }
 
 // DSH 可能返回「402: { "message": "…" }」。只取错误正文，不展示原始响应、请求头或调用栈。
-export function failureInfo(failure, secret) {
-  let message = String(failure.message ?? '').trim()
-  const prefix = message.match(/^(?:(?:HTTP|API error)\s*)?\(?([45]\d\d)\)?(?:\s*[:：-]\s*|\s+|$)/i)
-  const status = Number(failure.status || /^HTTP_(\d+)$/.exec(failure.code)?.[1] || prefix?.[1])
-  const http = Number.isInteger(status) && status >= 400 && status < 600 ? status : undefined
-  if (prefix) message = message.slice(prefix[0].length)
+export function failureInfo(failure, secret, showMessage = true) {
+  const http = httpStatus(failure)
+  const label = failureLabel(failure, http)
+  let message = showMessage ? String(failure.message ?? '').trim().replace(statusPrefix, '') : ''
+  // 有些 SDK 会在 JSON 或网关的 HTML 错误页前附加 "Bad Gateway: "。
+  if (http) message = message.replace(/^[a-z ]+:\s*(?=[{[<])/i, '')
   if (message.startsWith('{') || message.startsWith('[')) {
     try {
       const data = JSON.parse(message)
-      const reason = data.error?.message ?? data.message ?? data.detail ?? data.error
+      const reason = data.error?.message ?? data.message ?? data.detail ?? data.error_description ?? data.error
       message = typeof reason === 'string' ? reason : ''
     } catch { message = '' }
   }
-  const label = failureLabel({ ...failure, status: http })
-  if (/^\s*<|^(?:error|fetch failed|timeout|connection error|internal server error|service unavailable|unauthorized|forbidden|too many requests|insufficient[_ ](?:quota|balance))\.?$/i.test(message)) message = ''
+  if (/^\s*<|^(?:error|fetch failed|timeout|connection error)\.?$/i.test(message)) message = ''
   // 先匹配当前密钥，再处理站点可能回显的其他鉴权信息和带参数的 URL。
   if (secret) message = message.replaceAll(secret, '••••')
   message = message.split(/\n\s*at\s/)[0]
@@ -62,11 +72,33 @@ export function failureInfo(failure, secret) {
     .replace(/\bsk-[a-z0-9_.-]+|\b[a-z0-9_-]{32,}\b/gi, '••••')
     .replace(/\s+/g, ' ').trim()
   if (!message) message = explanations[label] || '请求失败，中转站未提供更详细的原因。'
-  return { http, message: message.length > 1500 ? message.slice(0, 1500) + '…' : message, time: Date.now() }
+  return { label, http, message: message.length > 1500 ? message.slice(0, 1500) + '…' : message, time: Date.now() }
 }
 
-const failed = (code, message) => ({ type: 'finish', reason: { kind: 'error', failure: { code, message } } })
-const identity = { provider: PROVIDER, id: MODEL, name: '自动轮换' }
+const failed = (code, message, status) => ({
+  type: 'finish', reason: { kind: 'error', failure: { code, message, ...(status && { status }) } },
+})
+
+// DSH 会话只渲染 message 和 code，状态码也要写进脱敏后的可见正文。
+function failureText(row, issue, detail) {
+  const http = issue.http ? ' · HTTP ' + issue.http : ''
+  return row.name + http + ' · ' + detail + ' · ' + issue.message
+}
+
+const retryDelays = [500, 1000]
+const temporaryStatuses = new Set([500, 502, 503, 504])
+const efforts = levels.map(id => ({ id, name: id[0].toUpperCase() + id.slice(1) }))
+
+// 菜单显示当前模型的简称。会话标识始终是 auto，请求仍使用原始模型 ID。
+function rotationName(rows) {
+  const model = rows[0]?.model
+  if (!model) return '自动轮换'
+  const series = model.match(/^deepseek-v\d+(?:\.\d+)*(?=-|$)/i)?.[0]
+  // 同系列有多个型号时保留完整名称，方便确认是否发生了切换。
+  const ambiguous = series && rows.some(row =>
+    row.model !== model && (row.model === series || row.model.startsWith(series + '-')))
+  return '自动轮换-' + (series && !ambiguous ? series : model)
+}
 
 // 站点按完整基础地址区分，保留端口和路径。无法取得地址的 DSH 路由按提供商隔离。
 export function siteKey(row) {
@@ -136,15 +168,7 @@ export function createRotation(ctx, state, stream = (_, options) => ctx.llm.stre
         return
       }
     }
-    if (options.reasoningEffort) {
-      queue = queue.filter(row => (row.effort && row.effort !== 'auto') ||
-        (row.info?.reasoning?.efforts.some(e => e.id === options.reasoningEffort) ?? options.reasoningEffort === 'off'))
-      if (!queue.length) {
-        yield failed('API_SWITCH_NO_EFFORT', '没有模型同时支持当前输入和所选思考强度，请更换档位。')
-        return
-      }
-    }
-    for (let index = 0; index < queue.length; index++) {
+    for (let index = 0, retries = 0; index < queue.length;) {
       const row = queue[index]
       signal?.throwIfAborted()
       let output = false
@@ -179,23 +203,33 @@ export function createRotation(ctx, state, stream = (_, options) => ctx.llm.stre
         }
       } catch (error) {
         signal?.throwIfAborted()
-        failure = error.failure ?? { code: error.code ?? 'TRANSPORT', message: error.message }
+        failure = error.failure ?? { code: error.code ?? 'TRANSPORT', status: error.status, message: error.message }
       }
       signal?.throwIfAborted()
       failure ??= { code: output ? 'STREAM_CLOSED' : 'EMPTY_RESPONSE' }
-      const label = failureLabel(failure)
+      const issue = await state.describeFailure(row, failure)
+      signal?.throwIfAborted()
+      const { label, http } = issue
       // 上下文压缩与图片卸载由 DSH 处理。用户停止、内容拒绝也不触发轮换。
       if (['CONTEXT_WINDOW_EXCEEDED', 'IMAGE_OFFLOAD_REQUIRED', 'CONTENT_REFUSED', 'ABORTED'].includes(failure.code)
           || label === '上下文超限') {
+        if (http) failure = { ...failure, status: http, message: failureText(row, issue, label) }
         yield { type: 'finish', reason: { kind: failure.code === 'ABORTED' ? 'aborted' : 'error', failure } }
         return
       }
       // 响应已开始时不再自动重试，避免跨站重新计费。下一次请求由用户发起。
       if (output) {
-        const end = failed('API_SWITCH_INTERRUPTED', interruptedMessage)
-        if (!background) end.reason.failure.requestId = await state.interrupted(row, failure)
+        const detail = http || failure.message ? ' ' + failureText(row, issue, '断流') : ''
+        const end = failed('API_SWITCH_INTERRUPTED', interruptedMessage + detail, http)
+        if (!background) end.reason.failure.requestId = state.interrupted(row, issue)
         yield end
         return
+      }
+      // 只重试尚未输出的临时服务故障。中间失败不写入面板，也不向会话发出结束事件。
+      if (label === '服务异常' && (!http || temporaryStatuses.has(http)) && retries < retryDelays.length) {
+        await delay(retryDelays[retries], undefined, { signal })
+        retries++
+        continue
       }
       // 直连超时不代表同站代理也不可达。代理异常逐把尝试，服务端故障仍跳过整站。
       const failedIndex = index
@@ -206,11 +240,21 @@ export function createRotation(ctx, state, stream = (_, options) => ctx.llm.stre
           index++
         }
       }
-      const detail = index === failedIndex ? label : label + '，跳过同站 ' + (index - failedIndex) + ' 项'
-      if (!background) await state.failure(row, failure, queue[index + 1], detail)
-      errors.push(row.name + '（' + detail + '）')
+      let detail = label
+      if (retries) detail += '，原站已重试 ' + retries + ' 次'
+      if (index > failedIndex) detail += '，跳过同站 ' + (index - failedIndex) + ' 项'
+      if (!background) state.failure(row, issue, queue[index + 1], detail)
+      errors.push({ text: failureText(row, issue, detail), http })
+      index++
+      retries = 0
     }
-    yield failed('API_SWITCH_EXHAUSTED', '本轮全部失败，已停止。' + errors.join(' → '))
+    if (errors.length === 1) {
+      yield failed('API_SWITCH_FAILED', errors[0].text, errors[0].http)
+      return
+    }
+    const summary = '轮换失败，已尝试 ' + errors.length + ' 条 API，已停止。'
+    const hint = errors.length > 3 ? '仅显示最近 3 条，其余详情见插件设置。' : ''
+    yield failed('API_SWITCH_ALL_FAILED', summary + hint + errors.slice(-3).map(item => item.text).join(' → '))
   }
 
   async function resolve(rows, signal) {
@@ -226,16 +270,11 @@ export function createRotation(ctx, state, stream = (_, options) => ctx.llm.stre
 
   function describe(rows) {
     const models = rows.map(row => row.info).filter(Boolean)
-    const info = { ...identity }
+    const info = { provider: PROVIDER, id: MODEL, name: rotationName(rows), reasoning: { efforts } }
     // 对话菜单展示可用能力的并集。实际输出上限按每一把密钥计算，不用短输出限制整组。
     const windows = models.map(m => m.context?.contextWindow).filter(Boolean)
     if (windows.length) info.context = { contextWindow: Math.max(...windows) }
     info.inputModalities = models.some(m => m.inputModalities?.includes('image')) ? ['text', 'image'] : ['text']
-    const efforts = new Map()
-    for (const model of models) {
-      for (const effort of model.reasoning?.efforts ?? []) efforts.set(effort.id, effort)
-    }
-    if (efforts.size) info.reasoning = { efforts: [...efforts.values()] }
     return info
   }
 

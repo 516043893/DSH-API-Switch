@@ -2,20 +2,41 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { createRotation, dispatchOptions, failureInfo, failureLabel, ordered, PROVIDER, siteKey } from './rotation.js'
+import { createRotation, dispatchOptions, failureInfo, ordered, PROVIDER, siteKey } from './rotation.js'
 import { queryBalance } from './balance.js'
 import { levels, modelSpec, modelInspector, modelEntry, hostLimits, dshLimits } from './models.js'
 import { createNetwork } from './proxy.js'
+import { exportConfig, importFlag, InputError, readConfig, requireValue } from './transfer.js'
 
 export const name = 'dsh-api-switch'
 export const inject = ['llm', 'piAiProviders', 'credentials', 'typert']
 const protocols = ['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai']
 const prefix = 'asw-'
+const ungrouped = 'default'
+const recoveryMinutes = { 请求限流: 1, 服务异常: 5, 请求超时: 5, 连接失败: 5, 空响应: 5 }
 const keyRef = row => 'DSH_API_SWITCH_' + row.id.replaceAll('-', '').toUpperCase()
+const newProxyRef = () => 'DSH_API_PROXY_' + randomUUID().replaceAll('-', '').toUpperCase()
 
-class InputError extends Error {}
-function requireValue(ok, message) {
-  if (!ok) throw new InputError(message)
+// 配置升级只补充分组，不改变已有条目的 ID、顺序、开关或凭据引用。
+function grouped({ rows, groups, activeGroup = ungrouped, current }) {
+  if (!groups) {
+    groups = [{ id: ungrouped, name: '未分组' }]
+    rows = rows.map(row => ({ ...row, group: ungrouped }))
+  }
+  const enabled = Map.groupBy(rows.filter(r => r.enabled), row => row.group)
+  groups = groups.map(group => {
+    const list = enabled.get(group.id) ?? []
+    const id = group.id === activeGroup ? current ?? group.current : group.current
+    return { ...group, current: list.some(row => row.id === id) ? id : list[0]?.id ?? null }
+  })
+  return { rows, groups, activeGroup, current: groups.find(g => g.id === activeGroup).current }
+}
+
+function newGroup(name, groups) {
+  name = name?.trim()
+  requireValue(name, '请输入分组名称。')
+  requireValue(!groups.some(g => g.name === name), '分组名称已存在。')
+  return { id: randomUUID(), name, current: null }
 }
 
 // 代理密码只写入 DSH 凭据服务。修改代理地址或账号时绝不沿用旧密码。
@@ -106,7 +127,7 @@ function makeRow(input, old) {
   const row = {
     id, name: input.name?.trim(), model: input.model?.trim(),
     provider: old?.provider ?? (imported ? input.provider : prefix + id),
-    imported, enabled: old?.enabled ?? true, balance: input.balance ?? 'auto',
+    imported, enabled: old?.enabled ?? true, balance: input.balance ?? 'auto', group: input.group || old?.group || ungrouped,
   }
   requireValue(row.name && row.model, '请输入站点名称和模型 ID。')
   requireValue(['auto', 'new', 'one', 'deepseek', 'off'].includes(row.balance), '请选择余额查询方式。')
@@ -238,6 +259,7 @@ export function apply(ctx) {
   let config = { rows: [], current: null }
   try { config = JSON.parse(readFileSync(file, 'utf8')) }
   catch (error) { if (error.code !== 'ENOENT') throw error }
+  config = grouped(config)
   const registrations = new Map()
   const inspect = modelInspector(ctx.llm)
   const defaults = hostLimits(ctx.get('settings')?.describe({ redactSecrets: true }).find(s => s.ns === 'llm-pi-ai')?.schema)
@@ -246,7 +268,9 @@ export function apply(ctx) {
   ctx.effect(() => network.dispose)
   let pendingSwitch
   const log = []
-  const record = text => {
+  const record = (text, issue) => {
+    // 面板清除临时错误后，仍能在最近记录里查看脱敏后的原因。
+    if (issue) text += (issue.http ? ' · HTTP ' + issue.http : '') + ' · ' + issue.message
     log.unshift({ time: Date.now(), text })
     if (log.length > 30) log.pop()
   }
@@ -257,20 +281,21 @@ export function apply(ctx) {
     return row.name + ' (' + siteKey(row).replace(/^https?:\/\//, '').replace(/^provider:/, '') + ')'
   }
   // 测试和真实轮换共用同一份脱敏详情。凭据读取失败时仍允许继续轮换。
-  async function report(row, failure, result = failureLabel(failure)) {
+  async function describeFailure(row, failure) {
     let secret
     try {
       const { ref } = connectionLookup(ctx, [row])(row)
       if (ref) secret = (await ctx.credentials.resolve(ref))?.value
     } catch { /* 无法读取凭据时只展示分类说明。 */ }
-    const issue = failureInfo(secret || failure.code === 'PROXY' ? failure : { ...failure, message: '' }, secret)
-    update(row, { result, issue })
+    return failureInfo(failure, secret, Boolean(secret) || failure.code === 'PROXY')
   }
 
   function persist(next) {
+    next = grouped(next)
     mkdirSync(dir, { recursive: true })
     writeFileSync(file + '.tmp', JSON.stringify(next, null, 2), { mode: 0o600 })
     renameSync(file + '.tmp', file)
+    if (next.activeGroup !== config.activeGroup || next.current !== config.current) pendingSwitch = undefined
     config = next
   }
 
@@ -298,7 +323,7 @@ export function apply(ctx) {
     for (const row of rows) register(row, lookup)
   }
   registerAll(config.rows)
-  ctx.on('app-boot/config-reload', () => registerAll(config.rows.filter(row => row.separate)))
+  ctx.on('app-boot/config-reload', () => registerAll(config.rows.filter(row => row.imported)))
 
   // 兼容旧版只保存数字的条目。切回自动或跟随 DSH 时清掉旧的手填值。
   function limitFields(input, key, label) {
@@ -331,9 +356,7 @@ export function apply(ctx) {
     if (row.imported) {
       const original = modelSpec(native)
       next.separate = !native || entry.input.includes('image') !== !!original.image ||
-        (effort !== 'auto' && !(original.efforts ?? ['off']).includes(effort)) ||
-        (next.contextMode !== 'dsh' && entry.contextWindow !== original.context) ||
-        (!!remote.efforts && JSON.stringify(remote.efforts) !== JSON.stringify(original.efforts))
+        (next.contextMode !== 'dsh' && entry.contextWindow !== original.context)
     }
     requireValue(Number.isSafeInteger(entry.contextWindow) && Number.isSafeInteger(entry.maxTokens) &&
       entry.maxTokens > 0 && entry.contextWindow >= entry.maxTokens, '上下文长度和最大输出应为正整数，最大输出不能超过上下文长度。')
@@ -354,43 +377,61 @@ export function apply(ctx) {
     config = { ...config, current: row.id }
     // 站点已经开始返回，保存指针失败不能导致再次扣费。
     try { persist(config) } catch { record('未能保存当前站点，本次运行仍然有效。') }
+    ctx.emit('llm/models-updated', PROVIDER)
   }
+  // 一次请求持有它开始时的队列。切组后，旧请求的完成事件不能改变新组的起点。
+  const stillActive = row => row.group === config.activeGroup &&
+    config.rows.some(r => r.id === row.id && r.group === row.group && r.enabled)
   const state = {
     get rows() {
-      const lookup = connectionLookup(ctx, config.rows)
-      return config.rows.map(row => target(row, lookup))
+      const rows = config.rows.filter(row => row.group === config.activeGroup)
+      const lookup = connectionLookup(ctx, rows)
+      return rows.map(row => target(row, lookup))
     },
     get current() { return config.current },
+    describeFailure,
     success(row) {
-      if (!config.rows.some(r => r.id === row.id && r.enabled)) return
+      if (!stillActive(row)) return
       pendingSwitch = undefined
       update(row, { result: '可用', depleted: false, issue: undefined, balanceIssue: undefined })
       remember(row)
     },
-    async interrupted(row, failure) {
-      await report(row, failure, '断流')
-      if (!config.rows.some(r => r.id === row.id && r.enabled)) return
+    interrupted(row, issue) {
+      update(row, { result: '断流', issue })
+      if (!stillActive(row)) return
       // 前面可能已有站点在输出前失败，手动重试应从真正开始输出的密钥继续。
       remember(row)
       pendingSwitch = { id: row.id, requestId: randomUUID() }
       record(logName(row) + ' · 响应中断，已停止自动轮换')
       return pendingSwitch.requestId
     },
-    async failure(row, failure, next, detail) {
-      pendingSwitch = undefined
-      await report(row, failure)
-      record(logName(row) + ' · ' + detail + (next ? ' → ' + logName(next) : ' · 本轮已停止'))
+    failure(row, issue, next, detail) {
+      if (stillActive(row)) pendingSwitch = undefined
+      update(row, { result: issue.label, issue })
+      record(logName(row) + ' · ' + detail + (next ? ' → ' + logName(next) : ' · 本轮已停止'), issue)
     },
   }
   function stream(row, options) {
-    if (row.proxy && row.imported && !canRoute(row, connectionLookup(ctx, [row])(row))) {
-      throw Object.assign(new Error(), { failure: { code: 'PROXY', message: '此导入模型不支持指定代理，已停止请求。' } })
+    if (row.imported && (row.proxy || (!row.separate && options.reasoningEffort))) {
+      const lookup = connectionLookup(ctx, [row])
+      const connection = lookup(row)
+      if (row.proxy && !canRoute(row, connection)) {
+        throw Object.assign(new Error(), { failure: { code: 'PROXY', message: '此导入模型不支持指定代理，已停止请求。' } })
+      }
+      // 原适配器会在本地拒绝未声明的档位。此时复用原地址与凭据，通过完整七档的 HTTP 路由发送。
+      const effort = options.reasoningEffort
+      if (!row.separate && effort && canRegister(connection) &&
+          !row.info?.reasoning?.efforts.some(e => e.id === effort)) {
+        if (!registrations.has(row.id)) register({ ...row, separate: true }, lookup)
+        options = { ...options, provider: prefix + row.id }
+      }
     }
     return network.stream(row, options)
   }
   const route = ctx.llm.registerAdapter([PROVIDER], createRotation(ctx, state, stream))
 
   async function balance(row, { baseURL, ref }, prices) {
+    const previous = status.get(row.id)
     let value = { amount: '未知', depleted: false }
     let balanceIssue
     try {
@@ -404,9 +445,20 @@ export function apply(ctx) {
     } catch (error) {
       if (error.failure?.code === 'PROXY') balanceIssue = failureInfo(error.failure)
     }
-    if (config.rows.includes(row)) update(row, { ...value, balanceIssue, checked: Date.now() })
+    if (!config.rows.includes(row)) return
+    const latest = status.get(row.id)
+    // 查询失败不能当成充值。旧查询也不能抹掉查询期间新发生的请求错误。
+    if (value.amount === '未知') value.depleted = latest?.depleted ?? false
+    else if (!value.depleted && latest === previous &&
+      (latest?.result === '额度不足' || (latest?.depleted && !latest.issue))) {
+      value.result = '待命'
+      value.issue = undefined
+    }
+    update(row, { ...value, balanceIssue, checked: Date.now() })
   }
-  async function refresh(selected = config.rows.filter(row => row.enabled)) {
+  async function refresh(selected) {
+    const automatic = !selected
+    selected ??= config.rows.filter(row => row.group === config.activeGroup && row.enabled)
     const rows = selected.filter(row => row.balance !== 'off')
     const lookup = connectionLookup(ctx, rows)
     // 限制同时发出的余额请求，避免一次刷新向同一个站点发出上百个请求。
@@ -415,6 +467,7 @@ export function apply(ctx) {
     await Promise.all(Array.from({ length: Math.min(rows.length, 6) }, async () => {
       while (index < rows.length) {
         const row = rows[index++]
+        if (automatic && row.group !== config.activeGroup) return
         await balance(row, lookup(row), prices)
       }
     }))
@@ -439,11 +492,19 @@ export function apply(ctx) {
       return { ...row, proxy: publicProxy(row.proxy), site, keyMask, baseURL: site.startsWith('provider:') ? '' : site, api: api ?? '' }
     }))
     // 余额查询的代理错误在下次刷新成功后消失，不能盖住断流等真实请求的错误。
+    // 按面板读取时刻判断，无需每把密钥单独计时，也不发起模型请求或改动轮换起点。
+    const now = Date.now()
     const visible = Object.fromEntries(status)
     for (const [id, item] of status) {
+      const minutes = recoveryMinutes[item.result]
+      if (minutes && now - item.issue.time >= minutes * 60000) {
+        item.result = '待命'
+        item.issue = undefined
+      }
       if (item.balanceIssue && !item.issue) visible[id] = { ...item, result: '代理异常', issue: item.balanceIssue }
     }
-    return { rows, current: saved.current, status: visible, log: log.slice(), ...extra }
+    return { rows, current: saved.current, groups: saved.groups, activeGroup: saved.activeGroup,
+      status: visible, log: log.slice(), ...extra }
   }
 
   async function listModels(input, old) {
@@ -489,10 +550,158 @@ export function apply(ctx) {
     }
   }
 
+  function manageGroup({ action, name, group, position }) {
+    const groups = [...config.groups]
+    let { activeGroup, rows } = config
+    const index = groups.findIndex(g => g.id === group)
+    let created
+    if (action === 'createGroup') {
+      created = newGroup(name, groups)
+      groups.push(created)
+    } else {
+      requireValue(index >= 0, '分组已移除，请刷新。')
+      if (action === 'activateGroup') {
+        activeGroup = group
+        record('已启用分组 · ' + groups[index].name)
+      } else if (action === 'moveGroup') {
+        requireValue(Number.isInteger(position) && position > 0 && position <= groups.length, '分组序号无效。')
+        groups.splice(position - 1, 0, ...groups.splice(index, 1))
+      } else {
+        requireValue(group !== ungrouped, '「未分组」不能删除或改名。')
+        if (action === 'renameGroup') {
+          const next = name?.trim()
+          requireValue(next && !groups.some(g => g.id !== group && g.name === next), '分组名称为空或已存在。')
+          groups[index] = { ...groups[index], name: next }
+        } else {
+          groups.splice(index, 1)
+          rows = rows.map(r => r.group === group ? { ...r, group: ungrouped } : r)
+          if (activeGroup === group) activeGroup = ungrouped
+        }
+      }
+    }
+    persist({ groups, rows, activeGroup })
+    route.replace([PROVIDER])
+    return snapshot({ created: created?.id })
+  }
+
+  async function exportKey(row, ref = keyRef(row)) {
+    const value = (await ctx.credentials.resolve(ref))?.value
+    requireValue(value, row.name + ' 的凭据不可用，请重新保存后再备份。')
+    return value
+  }
+
+  async function importRows(input) {
+    const file = await readConfig(input)
+    const groups = config.groups.map(g => ({ ...g }))
+    const override = input.group && groups.find(g => g.id === input.group)
+    requireValue(!input.group || override, '目标分组已移除。')
+    const fresh = !config.rows.length && groups.length === 1
+    function getGroup(name) {
+      if (override) return override
+      if (!name?.trim()) return groups.find(g => g.id === ungrouped)
+      let group = groups.find(g => g.name === name.trim())
+      if (!group) {
+        group = newGroup(name, groups)
+        groups.push(group)
+      }
+      return group
+    }
+    if (!override && Array.isArray(file.groups)) {
+      for (const name of file.groups) if (typeof name === 'string' && name.trim()) getGroup(name)
+      if (fresh) groups.sort((a, b) => file.groups.indexOf(a.name) - file.groups.indexOf(b.name))
+    }
+    const providers = new Set(ctx.llm.listProviders().map(p => p.id))
+    const lookup = connectionLookup(ctx, file.rows.some(r => r?.provider) ? [{ imported: true }] : [])
+    const pending = [], items = [], issues = []
+    let duplicates = 0
+    // 只在宿主内按完整凭据判断重复。不同组、协议或模型可以共用一把密钥。
+    const identity = r => JSON.stringify([r.group, r.model, r.imported ? r.provider : r.baseURL, r.api])
+    const existing = Map.groupBy(config.rows, identity)
+    const seen = new Map()
+    for (const [index, item] of file.rows.entries()) {
+      const number = index + 1
+      try {
+        requireValue(item && typeof item === 'object', '条目无效，请检查列数或 JSON 格式。')
+        const provider = item.provider?.trim()
+        if (provider) requireValue(provider !== PROVIDER && !provider.startsWith(prefix) && providers.has(provider),
+          '请先在 DSH 配置提供商 ' + provider + '，再重新导入。')
+        const key = provider ? undefined : (item.key ?? item.apiKey)?.trim()
+        const name = item.name?.trim() || provider || URL.parse(item.baseURL)?.host
+        const row = makeRow({ name, model: item.model, provider, key, baseURL: item.baseURL,
+          api: item.api || 'openai-completions', balance: item.balance })
+        row.enabled = importFlag(item.enabled, true)
+        row.proxy = parseProxy(item.proxy)
+        requireValue(!row.proxy || canRoute(row, lookup(row)), '该提供商无法使用独立代理。')
+        const ready = await parameters(row, { ...item, remote: item.remote ?? {}, image: importFlag(item.image, null) }, lookup)
+        const group = getGroup(item.group)
+        ready.group = group.id
+        const token = identity(ready)
+        if (!seen.has(token)) {
+          const matches = new Set()
+          for (const r of existing.get(token) ?? []) {
+            matches.add(r.imported ? undefined : (await ctx.credentials.resolve(keyRef(r)))?.value)
+          }
+          seen.set(token, matches)
+        }
+        if (seen.get(token).has(key)) {
+          duplicates++
+          issues.push({ number, message: '同组已存在相同配置，跳过。' })
+          continue
+        }
+        seen.get(token).add(key)
+        if (item.current === true && !group.current) group.current = ready.id
+        pending.push({ row: ready, key, password: row.proxy?.mode === 'custom' && item.proxy.password })
+        items.push({ number, name: ready.name, group: group.name, model: ready.model, site: provider || ready.baseURL })
+      } catch (error) {
+        issues.push({ number, message: error instanceof InputError ? error.message : '条目格式有误，请核对字段类型。' })
+      }
+    }
+    const valid = pending.length
+    if (input.action === 'previewImport') return { total: file.rows.length, valid, duplicates,
+      invalid: issues.length - duplicates, items, issues, newGroups: groups.length - config.groups.length }
+    requireValue(valid || groups.length > config.groups.length, '没有可导入的新条目或分组。')
+    // 预览不暂存密钥。确认时在写队列内重验，所有新增 ID 均由本机生成，失败只清理本批新增项。
+    const refs = []
+    const proxyRefs = new Map()
+    try {
+      for (const { row, key, password } of pending) {
+        if (key) {
+          const ref = keyRef(row)
+          await ctx.credentials.set(ref, key)
+          refs.push(ref)
+        }
+        if (password) {
+          const identity = JSON.stringify([row.proxy.url, row.proxy.username, password])
+          if (!proxyRefs.has(identity)) {
+            const ref = newProxyRef()
+            await ctx.credentials.set(ref, password)
+            refs.push(ref)
+            proxyRefs.set(identity, ref)
+          }
+          row.proxy.ref = proxyRefs.get(identity)
+        }
+        register(row, lookup)
+      }
+      const restored = fresh && !override && groups.find(g => g.name === file.activeGroup)
+      const activeGroup = restored?.id ?? config.activeGroup
+      persist({ rows: config.rows.concat(pending.map(p => p.row)), groups, activeGroup,
+        current: fresh ? undefined : config.current })
+    } catch (error) {
+      for (const { row } of pending) withdraw(row.id)
+      await Promise.allSettled(refs.map(ref => ctx.credentials.unset(ref)))
+      throw error
+    }
+    route.replace([PROVIDER])
+    return snapshot({ saved: pending[0]?.row.id, notice: '已导入 ' + valid + ' 条，跳过 ' + issues.length + ' 条。' })
+  }
+
   async function manage(input) {
     const { action, id } = input
     if (action === 'get') return snapshot()
     if (action === 'catalog') return { catalog: await catalog(ctx) }
+    if (action === 'export') return exportConfig(config, input, exportKey)
+    if (action === 'previewImport' || action === 'commitImport') return importRows(input)
+    if (['createGroup', 'activateGroup', 'renameGroup', 'moveGroup', 'deleteGroup'].includes(action)) return manageGroup(input)
     if (action === 'switch') {
       // 仅接受当前这一次断流的操作，旧会话和重复点击不能连续切换。
       requireValue(pendingSwitch && pendingSwitch.requestId === input.requestId && pendingSwitch.id === config.current,
@@ -546,18 +755,24 @@ export function apply(ctx) {
       try { return { notice: await network.check(proxy, input.proxy.password, url.origin) } }
       catch (error) { throw new InputError(error.failure?.message ?? '代理连接失败。') }
     }
-    const bulk = ['delete', 'enable', 'disable', 'setProxy', 'setParams'].includes(action)
+    const bulk = ['delete', 'enable', 'disable', 'setProxy', 'setParams', 'setGroup'].includes(action)
     requireValue(bulk ? selected.length : old || (action === 'save' && !id), '条目已移除，请刷新。')
     let current = config.current
     const removed = []
     let saved
     if (action === 'test') {
       const failure = await testConnection(ctx, stream, target(old, connectionLookup(ctx, [old])))
-      if (failure) await report(old, failure)
-      else update(old, { result: '测试通过', depleted: false, issue: undefined, balanceIssue: undefined })
+      if (failure) {
+        const issue = await describeFailure(old, failure)
+        update(old, { result: issue.label, issue })
+        record(logName(old) + ' · 测试失败', issue)
+      } else update(old, { result: '测试通过', depleted: false, issue: undefined, balanceIssue: undefined })
       return snapshot({ notice: old.name + ' · ' + status.get(id).result })
     }
     const edited = action === 'save' ? makeRow(input, old) : undefined
+    if (edited || action === 'setGroup') {
+      requireValue(config.groups.some(g => g.id === (edited?.group ?? input.group)), '目标分组不存在。')
+    }
     let proxy
     if (edited || action === 'setProxy') {
       proxy = input.proxy === undefined && edited ? old?.proxy : parseProxy(input.proxy, edited && old?.proxy)
@@ -574,7 +789,7 @@ export function apply(ctx) {
       if (row.imported) {
         requireValue(row.provider !== PROVIDER && !row.provider.startsWith(prefix)
           && ctx.llm.listProviders().some(p => p.id === row.provider), '请重新选择 DSH 提供商。')
-        requireValue(!rows.some(r => r.id !== id && r.provider === row.provider && r.model === row.model), '这个模型已导入。')
+        requireValue(!rows.some(r => r.group === row.group && r.id !== id && r.provider === row.provider && r.model === row.model), '本组已导入这个模型。')
       } else if (input.key?.trim()) {
         await ctx.credentials.set(keyRef(row), input.key.trim())
       }
@@ -587,6 +802,8 @@ export function apply(ctx) {
         if (current === old.id) current = row.id
       }
       status.delete(id)
+    } else if (action === 'setGroup') {
+      rows = rows.map(row => ids.has(row.id) ? { ...row, group: input.group } : row)
     } else if (action === 'setParams') {
       const lookup = connectionLookup(ctx, selected)
       // 先逐项验证整批参数，再替换运行时路由，避免只应用了一半。
@@ -608,8 +825,11 @@ export function apply(ctx) {
         ? { ...row, enabled: action === 'toggle' ? !row.enabled : action === 'enable' }
         : row)
     } else if (action === 'move') {
-      rows = moveRow(ctx, rows, input)
+      const sorted = moveRow(ctx, rows.filter(r => r.group === old.group), input)
+      let cursor = 0
+      rows = rows.map(r => r.group === old.group ? sorted[cursor++] : r)
     } else if (action === 'select') {
+      requireValue(old.group === config.activeGroup, '请先启用该分组。')
       requireValue(old.enabled, '请先启用该密钥。')
       current = old.id
       record('手动指定 ' + logName(old))
@@ -617,16 +837,15 @@ export function apply(ctx) {
       throw new InputError('不支持此操作。')
     }
 
-    if (!rows.some(row => row.id === current && row.enabled)) current = rows.find(row => row.enabled)?.id ?? null
-    if (current !== config.current || (action === 'save' && id === current)) pendingSwitch = undefined
+    if (action === 'save' && id === current) pendingSwitch = undefined
     // 组合批量设置共用一份不可变的密码引用，单独编辑时分离，最后一项移除后清理。
     if (proxy?.mode === 'custom' && input.proxy?.password) {
-      proxy.ref = 'DSH_API_PROXY_' + randomUUID().replaceAll('-', '').toUpperCase()
+      proxy.ref = newProxyRef()
       await ctx.credentials.set(proxy.ref, input.proxy.password)
     }
     const stale = new Set(config.rows.map(row => row.proxy?.ref).filter(Boolean))
     for (const row of rows) stale.delete(row.proxy?.ref)
-    persist({ rows, current })
+    persist({ ...config, rows, current })
     for (const ref of stale) await ctx.credentials.unset(ref)
     if (action === 'setProxy') for (const row of selected) status.delete(row.id)
     for (const row of removed) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
@@ -23,11 +23,15 @@ test('DSH 插件管理器无需版本豁免即可接受两个已验证的宿主�
   }
 })
 
-async function host(t) {
+async function host(t, initial) {
   const [{ Context }, { default: Registry }, { default: Gateway }, { default: Llm }, pi] =
     await Promise.all(['cordis', 'dsh-typert-registry', 'dsh-api-gateway', 'dsh-llm', 'dsh-llm-pi-ai'].map(load))
   const ctx = new Context()
   const home = mkdtempSync(join(tmpdir(), 'api-switch-'))
+  if (initial) {
+    mkdirSync(join(home, 'api-switch'))
+    writeFileSync(join(home, 'api-switch/test.json'), JSON.stringify(initial))
+  }
   const keys = new Map([['NATIVE_KEY', 'demo-original']])
   ctx.provide('credentials', {
     resolve: async key => ({ value: keys.get(key) }),
@@ -73,6 +77,12 @@ test('本机 DSH 宿主、RPC、真实协议序列化与模拟站点联调', hos
   assert.equal(imported.rows.length, 2)
   assert.deepEqual((await rpc('models', { id: imported.rows[1].id })).models, ['model-b'])
   const second = imported.rows[1]
+  // 与桌面端一致，通过设置服务提供导入项的凭据引用，轮换时按引用读取最新密钥。
+  ctx.provide('settings', { configure: () => () => {}, describe: () => [{ ns: 'llm-pi-ai', value: { providers: { 'relay-b': native } } }] })
+  const currentName = async () => (await ctx.llm.listModels(PROVIDER))[0].name
+  const updates = []
+  ctx.on('llm/models-updated', provider => updates.push(provider))
+  assert.equal(await currentName(), '自动轮换-model-a')
   const hits = []
   let rejectAll = false
   let recovered = false
@@ -83,7 +93,7 @@ test('本机 DSH 宿主、RPC、真实协议序列化与模拟站点联调', hos
     const key = new Headers(init?.headers ?? target.headers).get('authorization')
     hits.push([url.host, params.model, key])
     if (rejectAll || (url.hostname === 'a.test' && !recovered)) {
-      return Response.json({ error: { message: 'insufficient balance 余额不足，需充值 ' + key } }, { status: 402 })
+      return Response.json({ error: { message: 'insufficient balance 余额不足，需充值 ' + key.slice(7) } }, { status: 402 })
     }
     const frames = [{ delta: { role: 'assistant', content: 'OK' }, finish_reason: null }, { delta: {}, finish_reason: 'stop' }]
     const sse = frames.map(frame => 'data: ' + JSON.stringify({
@@ -109,6 +119,8 @@ test('本机 DSH 宿主、RPC、真实协议序列化与模拟站点联调', hos
   }
   assert.equal((await send()).at(-1).reason.kind, 'stop')
   assert.deepEqual(hits, [['a.test', 'model-a', 'Bearer demo-manual'], ['b.test', 'model-b', 'Bearer demo-original']])
+  assert.equal(await currentName(), '自动轮换-model-b')
+  assert.ok(updates.includes(PROVIDER))
   const rotated = await rpc('get')
   assert.equal(rotated.current, second.id)
   assert.equal(rotated.status[first.id].issue.http, 402)
@@ -117,7 +129,8 @@ test('本机 DSH 宿主、RPC、真实协议序列化与模拟站点联调', hos
   rejectAll = true
   keys.set('NATIVE_KEY', 'demo-rotated')
   const failure = (await send()).at(-1).reason.failure
-  assert.equal(failure.code, 'API_SWITCH_EXHAUSTED')
+  assert.equal(failure.code, 'API_SWITCH_ALL_FAILED')
+  assert.match(failure.message, /轮换失败.*B.*HTTP 402.*余额不足，需充值.*A.*HTTP 402.*余额不足，需充值/)
   assert.deepEqual(hits.slice(2), [['b.test', 'model-b', 'Bearer demo-rotated'], ['a.test', 'model-a', 'Bearer demo-manual']])
   const tested = await rpc('test', { id: first.id })
   assert.equal(tested.current, second.id)
@@ -167,6 +180,40 @@ test('本机 DSH 宿主、RPC、真实协议序列化与模拟站点联调', hos
   await rpc('delete', { id: first.id })
   assert.deepEqual([...keys.keys()], ['NATIVE_KEY'])
   assert.deepEqual(await ctx.llm.listModels(PROVIDER), [])
+})
+
+test('会话直接收到原站重试后的真实 HTTP 错误，和设置页共用脱敏正文', hostOptions, async t => {
+  const { ctx, rpc } = await host(t)
+  const saved = await rpc('save', { name: '示例站', api: 'openai-completions', baseURL: 'https://relay.test/v1',
+    model: 'test-model', key: 'local-test-key' })
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    requests.push(new URL(url.url ?? url).host)
+    return Response.json({ error: { message: '上游服务繁忙 ' + requests.length + ' local-test-key https://private.test/?key=hidden' } },
+      { status: 503 })
+  })
+  const signal = new AbortController().signal
+  const call = await ctx.llm.prepareCall({ provider: PROVIDER, model: MODEL }, signal)
+  const messages = [{ role: 'user', content: [{ type: 'text', text: 'test' }] }]
+  const result = await Array.fromAsync(call.stream({ ...call.config, signal, messages }))
+  assert.deepEqual(requests, ['relay.test', 'relay.test', 'relay.test'])
+  assert.equal(result.length, 1)
+  const { failure } = result[0].reason
+  assert.equal(failure.status, 503)
+  assert.equal(failure.code, 'API_SWITCH_FAILED')
+  assert.match(failure.message, /示例站.*HTTP 503.*服务异常.*上游服务繁忙 3/)
+  assert.match(failure.message, /已重试 2 次/)
+  assert.doesNotMatch(JSON.stringify(result), /local-test-key|private\.test|hidden|EXHAUSTED|额度不足/)
+  const snapshot = await rpc('get')
+  assert.equal(snapshot.status[saved.saved].issue.http, 503)
+  assert.ok(failure.message.includes(snapshot.status[saved.saved].issue.message))
+  const now = snapshot.status[saved.saved].issue.time + 300000
+  t.mock.method(Date, 'now', () => now)
+  const expired = await rpc('get')
+  assert.equal(expired.status[saved.saved].result, '待命')
+  assert.ok(expired.log.some(entry => /503.*上游服务繁忙 3/.test(entry.text)))
+  assert.doesNotMatch(JSON.stringify(expired.log), /local-test-key|private\.test|hidden/)
+  assert.equal(requests.length, 3)
 })
 
 test('代理凭据与批量管理，改地址不继承密码，清除代理不改 API Key', hostOptions, async t => {
@@ -383,9 +430,9 @@ test('导入站点读取远端全部分页，保留本地模型，新增的模�
   assert.deepEqual(result.models, ['remote', 'another', 'local'], result.error)
   assert.deepEqual(hits.map(hit => hit[0]), ['https://provider.test/v1/models', 'https://provider.test/v1/models?after=remote'])
   const remote = result.details.remote
-  assert.deepEqual(remote, { context: 128000, output: 16384, image: true, efforts: ['low', 'high'] })
+  assert.deepEqual(remote, { context: 128000, output: 16384, image: true })
   const { spec } = await rpc('inspect', { provider: 'relay', model: 'local', remote: { context: 250000 } })
-  assert.deepEqual([spec.context, spec.output, spec.image, spec.efforts], [250000, 9000, true, ['high']])
+  assert.deepEqual([spec.context, spec.output, spec.image, spec.efforts], [250000, 9000, true, undefined])
   const saved = await rpc('save', { provider: 'relay', name: '站点', model: 'remote', remote, effort: 'high', output: 4096 })
   assert.ok(saved.rows, saved.error)
   assert.deepEqual((await ctx.llm.listModels('relay')).map(m => m.id), ['local'])
@@ -440,6 +487,49 @@ test('没有站点参数时只用同名的 DSH 内置规格作参考', hostOptio
   const unknown = await rpc('inspect', { model: 'gpt-4.1-my-special-route' })
   assert.equal(unknown.spec.sources.context, 'DSH 默认')
   assert.equal(unknown.spec.context, 1000000)
+})
+
+test('轮换菜单始终提供七档，简称不改模型 ID，手动和导入的 HTTP 模型都能发送指定档位', hostOptions, async t => {
+  const { ctx, rpc } = await host(t)
+  const model = 'deepseek-v4.1-flash-1214'
+  const api = 'openai-completions'
+  const baseURL = 'https://example.test/v1'
+  const first = await rpc('save', { name: '手动', api, baseURL, key: 'mock', model, remote: { reasoning: false } })
+  const [menu] = await ctx.llm.listModels(PROVIDER)
+  assert.equal(menu.id, MODEL)
+  assert.equal(menu.name, '自动轮换-deepseek-v4.1')
+  const names = ['Off', 'Minimal', 'Low', 'Medium', 'High', 'Xhigh', 'Max']
+  // DSH 的菜单从 listModels 读取标题，从 resolveModelInfo 读取思考档位。
+  const info = await ctx.llm.resolveModelInfo(PROVIDER, menu.id)
+  assert.deepEqual(info.reasoning.efforts.map(e => [e.id, e.name]), names.map(name => [name.toLowerCase(), name]))
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const body = JSON.parse(init?.body ?? await url.text())
+    requests.push([body.model, body.reasoning_effort])
+    return Response.json({ error: { message: 'quota' } }, { status: 402 })
+  })
+  async function send(reasoningEffort) {
+    const signal = new AbortController().signal
+    const call = await ctx.llm.prepareCall({ provider: PROVIDER, model: MODEL, reasoningEffort }, signal)
+    const messages = [{ role: 'user', content: [{ type: 'text', text: 'test' }] }]
+    await Array.fromAsync(call.stream({ ...call.config, messages, signal }))
+  }
+  for (const name of names) await send(name.toLowerCase())
+  assert.equal(requests.length, 7)
+  assert.ok(!requests[0][1] || requests[0][1] === 'none')
+  assert.deepEqual(requests.slice(1), names.slice(1).map(name => [model, name.toLowerCase()]))
+  const native = { apiKeyEnv: 'NATIVE_KEY', api, baseURL, models: [{ id: 'other', reasoningEfforts: { high: 'high' } }] }
+  ctx.piAiProviders.register('origin', native)
+  ctx.provide('settings', { configure: () => () => {}, describe: () => [{ ns: 'llm-pi-ai', value: { providers: { origin: native } } }] })
+  const second = await rpc('save', { provider: 'origin', model: 'other', name: '导入' })
+  await rpc('disable', { ids: [first.saved] })
+  assert.equal((await ctx.llm.resolveModelInfo(PROVIDER, MODEL)).name, '自动轮换-other')
+  await send('max')
+  assert.deepEqual(requests.at(-1), ['other', 'max'])
+  await rpc('setParams', { ids: [second.saved], params: { effort: 'low' } })
+  await send('max')
+  assert.deepEqual(requests.at(-1), ['other', 'low'])
+  assert.deepEqual((await ctx.llm.resolveModelInfo('origin', 'other')).reasoning.efforts.map(e => e.id), ['high'])
 })
 
 test('DSH 实际发送图片仅使用图文路由，跟随会话和关闭思考分别生效', hostOptions, async t => {
@@ -639,4 +729,326 @@ test('批量预览和切换按每个提供商的实际容量解析，不覆盖�
   assert.deepEqual(await limits(), [[64000, 2000], [300000, 2000]])
   await rpc('setParams', { ids, params: { outputMode: 'auto', contextMode: 'auto' } })
   assert.deepEqual(await limits(), [[500000, 200000], [500000, 200000]])
+})
+
+const apiRow = { name: '主站', api: 'openai-completions', baseURL: 'https://relay.test/v1', model: 'demo', key: 'sample-key' }
+
+test('临时故障按最近一次失败计时，限流 1 分钟、服务和网络故障 5 分钟后回到待命', hostOptions, async t => {
+  const { rpc } = await host(t)
+  const { saved: id } = await rpc('save', apiRow)
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  let http
+  const requests = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ error: { message: 'upstream busy' } }, { status: http }))
+  for (const [code, duration] of [[429, 60000], [503, 300000], [502, 300000], [408, 300000]]) {
+    http = code
+    const failed = await rpc('test', { id })
+    assert.equal(failed.status[id].issue.http, code)
+    now += duration - 1
+    assert.equal((await rpc('get')).status[id].issue.http, code)
+    if (code === 429) {
+      await rpc('test', { id })
+      now += 59999
+      assert.equal((await rpc('get')).status[id].issue.http, code)
+    }
+    const count = requests.mock.callCount()
+    now++
+    const pending = await rpc('get')
+    assert.equal(pending.status[id].result, '待命')
+    assert.equal(pending.status[id].issue, undefined)
+    assert.equal(pending.current, id)
+    assert.equal(requests.mock.callCount(), count)
+    assert.ok(pending.log.some(event => event.text.includes(String(code)) && event.text.includes('upstream busy')))
+  }
+})
+
+test('只有确认余额恢复才清除耗尽，余额未知、鉴权失败和其他故障不误清', hostOptions, async t => {
+  const { rpc } = await host(t)
+  const { saved: id } = await rpc('save', { ...apiRow, balance: 'deepseek' })
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  let http = 402
+  let amount
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (new URL(url.url ?? url).pathname === '/user/balance') return Response.json(
+      amount == null ? {} : { balance_infos: [{ currency: 'CNY', total_balance: amount }] })
+    return Response.json({ error: { message: 'rejected' } }, { status: http })
+  })
+  const refresh = async () => (await rpc('refresh', { id })).status[id]
+  await rpc('test', { id })
+  now += 3600000
+  assert.equal((await refresh()).issue.http, 402)
+  amount = '0'
+  assert.equal((await refresh()).issue.http, 402)
+  amount = '9'
+  const recovered = await refresh()
+  assert.equal(recovered.issue, undefined)
+  assert.equal(recovered.result, '待命')
+  assert.equal(recovered.amount, '9 CNY')
+  amount = '0'
+  assert.equal((await refresh()).depleted, true)
+  amount = undefined
+  assert.equal((await refresh()).depleted, true)
+  amount = '1'
+  assert.equal((await refresh()).depleted, false)
+  for (http of [503, 401]) {
+    await rpc('test', { id })
+    if (http === 401) now += 3600000
+    assert.equal((await refresh()).issue.http, http)
+  }
+})
+
+test('分组迁移旧配置并保留当前条目，分组重命名、排序、删除和移动不丢失密钥', hostOptions, async t => {
+  const legacy = ['a', 'b'].map(id => ({ id, name: id, provider: 'asw-' + id, enabled: true, imported: false,
+    model: 'demo', api: 'openai-completions', baseURL: 'https://legacy.test/v1', balance: 'auto' }))
+  const { rpc, keys, home } = await host(t, { rows: legacy, current: 'b' })
+  const initial = await rpc('get')
+  assert.deepEqual(initial.groups?.map(g => g.name), ['未分组'])
+  assert.equal(initial.current, 'b')
+  assert.ok(initial.rows.every(r => r.group === initial.activeGroup))
+  assert.ok((await rpc('deleteGroup', { group: initial.activeGroup })).error)
+  const g = (await rpc('createGroup', { name: '公司' })).groups.at(-1).id
+  const h = (await rpc('createGroup', { name: '个人' })).groups.at(-1).id
+  assert.ok((await rpc('renameGroup', { group: h, name: ' 公司 ' })).error)
+  await rpc('renameGroup', { group: g, name: '办公' })
+  const sorted = await rpc('moveGroup', { group: h, position: 2 })
+  assert.deepEqual(sorted.groups.map(g => g.name), ['未分组', '个人', '办公'])
+  const moved = await rpc('setGroup', { group: g, ids: ['a', 'b'] })
+  assert.equal(moved.current, null)
+  assert.deepEqual(moved.rows.map(r => r.group), [g, g])
+  await rpc('activateGroup', { group: g })
+  const saved = await rpc('save', apiRow)
+  assert.equal(saved.rows.at(-1).group, initial.activeGroup)
+  await rpc('select', { id: 'b' })
+  const restored = await host(t, JSON.parse(readFileSync(join(home, 'api-switch/test.json'))))
+  assert.equal((await restored.rpc('get')).current, 'b')
+  const deleted = await rpc('deleteGroup', { group: g })
+  assert.equal(deleted.activeGroup, initial.activeGroup)
+  assert.ok(deleted.rows.every(r => r.group === initial.activeGroup))
+  assert.equal(deleted.rows.length, 3)
+  assert.ok([...keys.values()].includes('sample-key'))
+})
+
+test('分组严格隔离轮换、排序、自动余额和模型名，空组不回退，各组记住自己的起点', hostOptions, async t => {
+  const { rpc, ctx } = await host(t)
+  const a = await rpc('save', apiRow)
+  const g = (await rpc('createGroup', { name: '私人' })).groups.at(-1).id
+  const b = await rpc('save', { ...apiRow, name: 'B', model: 'personal', key: 'key-b', group: g })
+  const c = await rpc('save', { ...apiRow, name: 'C', model: 'personal', key: 'key-c', group: g })
+  const d = await rpc('save', { ...apiRow, name: 'D', baseURL: 'https://backup.test/v1', key: 'key-d' })
+  const hits = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    hits.push(new Headers(init?.headers ?? url.headers).get('authorization'))
+    return Response.json({ error: { message: '余额不足' } }, { status: 402 })
+  })
+  const names = async () => (await ctx.llm.listModels(PROVIDER)).map(m => m.name)
+  assert.deepEqual(await names(), ['自动轮换-demo'])
+  assert.ok((await rpc('select', { id: b.saved })).error)
+  await rpc('select', { id: d.saved })
+  await rpc('activateGroup', { group: g })
+  assert.deepEqual(await names(), ['自动轮换-personal'])
+  await rpc('select', { id: c.saved })
+  const signal = new AbortController().signal
+  const call = await ctx.llm.prepareCall({ provider: PROVIDER, model: MODEL }, signal)
+  const messages = [{ role: 'user', content: [{ type: 'text', text: 'test' }] }]
+  const result = await Array.fromAsync(call.stream({ ...call.config, signal, messages }))
+  assert.equal(result.at(-1).reason.failure.code, 'API_SWITCH_ALL_FAILED')
+  assert.deepEqual(hits.splice(0), ['Bearer key-c', 'Bearer key-b'])
+  await rpc('refresh')
+  assert.ok(hits.length)
+  assert.ok(hits.every(key => !key || ['Bearer key-c', 'Bearer key-b'].includes(key)))
+  const order = await rpc('move', { scope: 'key', id: c.saved, position: 1 })
+  assert.deepEqual(order.rows.filter(r => r.group === g).map(r => r.id), [c.saved, b.saved])
+  assert.deepEqual(order.rows.filter(r => r.group !== g).map(r => r.id), [a.saved, d.saved])
+  assert.equal((await rpc('activateGroup', { group: a.activeGroup })).current, d.saved)
+  assert.equal((await rpc('activateGroup', { group: g })).current, c.saved)
+  await rpc('disable', { ids: [b.saved, c.saved] })
+  assert.deepEqual(await names(), [])
+})
+
+test('分组切换后旧请求仍在原组完成，不能覆盖新组当前 API 或发起跨组手动切换', hostOptions, async t => {
+  const { rpc, ctx } = await host(t)
+  await rpc('save', apiRow)
+  const g = (await rpc('createGroup', { name: '备用' })).groups.at(-1).id
+  const b = await rpc('save', { ...apiRow, group: g, key: 'next-key' })
+  const signal = new AbortController().signal
+  const call = await ctx.llm.prepareCall({ provider: PROVIDER, model: MODEL }, signal)
+  const messages = [{ role: 'user', content: [{ type: 'text', text: 'test' }] }]
+  t.mock.method(globalThis, 'fetch', async () => {
+    await rpc('activateGroup', { group: g })
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('data: {"id":"sid","choices":[{"delta":{"role":"assistant","content":"OK"},"finish_reason":null}]}\n\n'))
+        setTimeout(() => controller.error(new Error('断开')), 15)
+      },
+    })
+    return new Response(body, { headers: { 'content-type': 'text/event-stream' } })
+  })
+  const result = await Array.fromAsync(call.stream({ ...call.config, signal, messages }))
+  const { failure } = result.at(-1).reason
+  assert.equal(failure.code, 'API_SWITCH_INTERRUPTED')
+  assert.equal(failure.requestId, undefined)
+  assert.equal((await rpc('get')).current, b.saved)
+})
+
+test('导入导出 · 粘贴 100 把密钥预览不写入，自动编号并跳过重复，导入后不会切组', hostOptions, async t => {
+  const { rpc, keys, home } = await host(t)
+  const existing = await rpc('save', apiRow)
+  const g = (await rpc('createGroup', { name: '测试组' })).groups.at(-1).id
+  const values = Array.from({ length: 100 }, (_, i) => 'private-key-' + i)
+  const input = { format: 'keys', group: g, content: [...values, '', values[0]].join('\r\n'),
+    defaults: { name: '测试', baseURL: 'https://relay.test/v1', api: apiRow.api, model: 'demo', effort: 'max',
+      proxy: { mode: 'custom', url: 'https://proxy.test', username: 'user', password: 'batch-secret' } } }
+  const file = join(home, 'api-switch/test.json')
+  const before = readFileSync(file, 'utf8')
+  const preview = await rpc('previewImport', input)
+  assert.equal(preview.valid, 100, preview.error)
+  assert.equal(preview.duplicates, 1)
+  assert.equal(preview.total, 101)
+  assert.equal(keys.size, 2)
+  assert.equal(readFileSync(file, 'utf8'), before)
+  assert.doesNotMatch(JSON.stringify(preview), /private-key-|batch-secret/)
+  const saved = await rpc('commitImport', input)
+  assert.equal(saved.rows.length, 101)
+  assert.equal(saved.current, existing.current)
+  assert.equal(saved.activeGroup, existing.activeGroup)
+  assert.equal(saved.rows[1].group, g)
+  assert.equal(saved.rows.at(-1).effort, 'max')
+  assert.ok(saved.rows[1].proxy.hasPassword)
+  assert.equal([...keys.values()].filter(v => v === 'batch-secret').length, 1)
+  assert.equal(new Set(saved.rows.map(r => r.name)).size, 101)
+  assert.doesNotMatch(JSON.stringify(saved) + readFileSync(file, 'utf8'), /private-key-|batch-secret/)
+  assert.equal((await rpc('previewImport', input)).valid, 0)
+  assert.equal((await rpc('previewImport', { ...input, group: '' })).valid, 100)
+  await rpc('delete', { ids: saved.rows.slice(2).map(r => r.id) })
+  assert.ok([...keys.values()].includes('batch-secret'))
+  await rpc('delete', { id: saved.rows[1].id })
+  assert.ok(![...keys.values()].includes('batch-secret'))
+})
+
+test('导入导出 · 预览新站点不读取无关凭据', hostOptions, async t => {
+  const { rpc, ctx } = await host(t)
+  await rpc('save', apiRow)
+  t.mock.method(ctx.credentials, 'resolve', async () => { throw new Error('unavailable') })
+  const payload = { format: 'json', content: JSON.stringify([{ ...apiRow, baseURL: 'https://other.test' }]) }
+  const result = await rpc('previewImport', payload)
+  assert.equal(result.valid, 1, result.error)
+})
+
+test('导入导出 · CSV 支持中英文表头、引号和空分组，错误行和重复项单独提示', hostOptions, async t => {
+  const { rpc } = await host(t)
+  const content = '\uFEFF名称,基础地址,API Key,模型,分组,启用,思考强度\r\n' +
+    '"A, ""one""",https://a.test/v1/,private-a,m1,新建组,否,high\r\n' +
+    'B,https://a.test/v1,private-a,m1,新建组,是,high\r\n' +
+    'C,https://c.test/v1,private-c,m2,,是,auto\r\n' +
+    'D,invalid,private-d,m3,无效组,是,auto\r\n'
+  const input = { format: 'csv', content }
+  const preview = await rpc('previewImport', input)
+  assert.equal(preview.valid, 2, preview.error)
+  assert.equal(preview.duplicates, 1)
+  assert.equal(preview.invalid, 1)
+  assert.equal(preview.issues.length, 2)
+  assert.doesNotMatch(JSON.stringify(preview), /private-/)
+  const result = await rpc('commitImport', input)
+  assert.deepEqual(result.groups.map(g => g.name), ['未分组', '新建组'])
+  assert.equal(result.rows[0].name, 'A, "one"')
+  assert.equal(result.rows[0].enabled, false)
+  assert.equal(result.rows[0].effort, 'high')
+  assert.equal(result.rows[1].group, 'default')
+  assert.equal(result.current, result.rows[1].id)
+  const other = await rpc('commitImport', { format: 'csv', group: result.groups[1].id,
+    content: 'name,baseURL,key,model,group,context,output,image\nE,https://e.test,private-e,m4,ignore,90000,4000,true' })
+  assert.equal(other.rows.at(-1).group, result.groups[1].id)
+  assert.equal(other.rows.at(-1).image, true)
+  assert.equal(other.rows.at(-1).output, 4000)
+  assert.equal(other.groups.length, 2)
+  assert.ok((await rpc('previewImport', { format: 'csv', content: 'name,url,key,model\n"a,https://a.test,k,m' })).error)
+})
+
+test('导入导出 · 模板无凭据，完整备份加密并恢复组顺序、当前密钥、模型参数与代理', hostOptions, async t => {
+  const { rpc } = await host(t)
+  const a = await rpc('save', apiRow)
+  const group = (await rpc('createGroup', { name: '工作' })).created
+  await rpc('createGroup', { name: '空组' })
+  await rpc('save', { ...apiRow, group, name: '乙', key: 'private-b' })
+  const c = await rpc('save', { ...apiRow, group, name: '丙', key: 'private-c', context: 190000,
+    output: 8000, image: true, balance: 'off', effort: 'low',
+    proxy: { mode: 'custom', url: 'http://proxy.test:8118', username: 'u', password: 'secret-pass' } })
+  await rpc('activateGroup', { group })
+  await rpc('select', { id: c.saved })
+  const subset = await rpc('export', { mode: 'template', ids: [c.saved] })
+  assert.ok(subset.content, subset.error)
+  assert.doesNotMatch(subset.content, /secret-pass|private-c|DSH_API_|"ref"/)
+  const template = JSON.parse(subset.content)
+  assert.deepEqual(template.rows.map(r => r.name), ['丙'])
+  assert.equal(template.rows[0].key, '')
+  assert.deepEqual(template.groups, ['工作'])
+  const scoped = await rpc('export', { mode: 'template', group })
+  assert.deepEqual(JSON.parse(scoped.content).rows.map(r => r.name), ['乙', '丙'])
+  assert.ok((await rpc('export', { mode: 'backup' })).error)
+  const password = 'test-password-123'
+  const backup = await rpc('export', { mode: 'backup', password })
+  assert.ok(backup.content, backup.error)
+  assert.doesNotMatch(backup.content, /private-b|private-c|secret-pass|test-password|relay\.test|工作|sample-key/)
+  const target = await host(t)
+  const input = { format: 'json', content: backup.content, password }
+  assert.match((await target.rpc('commitImport', { ...input, password: 'wrong' })).error, /密码/)
+  const broken = JSON.parse(backup.content)
+  broken.data = (broken.data[0] === 'A' ? 'B' : 'A') + broken.data.slice(1)
+  assert.ok((await target.rpc('commitImport', { ...input, content: JSON.stringify(broken) })).error)
+  assert.equal(target.keys.size, 1)
+  assert.equal((await target.rpc('previewImport', input)).valid, 3)
+  const restored = await target.rpc('commitImport', input)
+  assert.deepEqual(restored.groups.map(g => g.name), ['未分组', '工作', '空组'])
+  assert.equal(restored.activeGroup, restored.groups[1].id)
+  assert.equal(restored.current, restored.rows[2].id)
+  assert.notEqual(restored.rows[0].id, a.saved)
+  const last = restored.rows[2]
+  assert.equal(last.context, 190000)
+  assert.equal(last.output, 8000)
+  assert.equal(last.balance, 'off')
+  assert.equal(last.image, true)
+  assert.equal(last.effort, 'low')
+  assert.equal(last.proxy.url, 'http://proxy.test:8118')
+  assert.ok(last.proxy.hasPassword)
+  assert.deepEqual([...target.keys.values()].sort(), ['demo-original', 'private-b', 'private-c', 'sample-key', 'secret-pass'])
+  assert.doesNotMatch(JSON.stringify(restored), /secret-pass|private-c|sample-key/)
+  assert.equal((await target.rpc('previewImport', input)).duplicates, 3)
+})
+
+test('导入导出 · DSH 提供商只转移引用，缺少提供商时提示并允许重新关联', hostOptions, async t => {
+  const { rpc, ctx } = await host(t)
+  const native = { apiKeyEnv: 'NATIVE_KEY', baseURL: 'https://b.test/v1', api: 'openai-completions', models: [{ id: 'model-b' }] }
+  ctx.piAiProviders.register('relay-b', native)
+  await rpc('save', { name: 'B', provider: 'relay-b', model: 'model-b' })
+  const output = await rpc('export', { mode: 'template' })
+  assert.ok(output.content, output.error)
+  assert.doesNotMatch(output.content, /NATIVE_KEY|demo-original|b\.test/)
+  const input = { format: 'json', content: output.content }
+  const target = await host(t)
+  const preview = await target.rpc('previewImport', input)
+  assert.equal(preview.valid, 0)
+  assert.match(preview.issues[0].message, /DSH.*relay-b/)
+  target.ctx.piAiProviders.register('relay-b', native)
+  const restored = await target.rpc('commitImport', input)
+  assert.equal(restored.rows[0].provider, 'relay-b')
+  assert.equal(restored.rows[0].imported, true)
+  assert.equal(target.keys.size, 1)
+})
+
+test('导入导出 · 凭据中途写入失败回滚整批，原有条目不受影响', hostOptions, async t => {
+  const { rpc, keys, ctx } = await host(t)
+  const a = await rpc('save', apiRow)
+  const original = ctx.credentials.set
+  t.mock.method(ctx.credentials, 'set', async (key, value) => {
+    if (value === 'fail-here') throw new Error('failed')
+    return original(key, value)
+  })
+  const payload = { format: 'json', content: JSON.stringify([{ ...apiRow, key: 'first-key' }, { ...apiRow, key: 'fail-here' }]) }
+  assert.equal((await rpc('previewImport', payload)).valid, 2)
+  const result = await rpc('commitImport', payload)
+  assert.ok(result.error)
+  assert.deepEqual([...keys.values()].sort(), ['demo-original', 'sample-key'])
+  assert.deepEqual((await rpc('get')).rows, a.rows)
 })
