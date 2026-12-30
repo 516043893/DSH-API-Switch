@@ -1,8 +1,10 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { InputError } from './transfer.js'
+import { createInstaller } from './installer.js'
 
-const current = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
+// 版本属于已加载的模块，热重载时不能从刚被替换的磁盘文件推断运行版本。
+export const current = '1.8.0'
 const repo = '516043893/DSH-API-Switch'
 const releases = 'https://github.com/' + repo + '/releases'
 const stable = /^v?(\d+\.\d+\.\d+)$/
@@ -27,11 +29,12 @@ async function latestRelease(signal) {
   const version = stable.exec(tag)?.[1]
   if (!version || release.draft || release.prerelease) throw new InputError('未找到有效的正式发布版本。')
   const file = 'dsh-api-switch-v' + version + '.zip'
-  const hasZip = release.assets?.some(asset => asset.name === file && asset.state === 'uploaded') ?? false
-  return { tag, hasZip, notes: String(release.body ?? '').trim().slice(0, 6000), checked: Date.now() }
+  const asset = release.assets?.find(asset => asset.name === file && asset.state === 'uploaded')
+  return { tag, hasZip: !!asset, digest: asset?.digest, size: asset?.size,
+    notes: String(release.body ?? '').trim().slice(0, 6000), checked: Date.now() }
 }
 
-export function createUpdates(file) {
+export function createUpdates(file, ctx, root = import.meta.dirname) {
   let state = { auto: true }
   try {
     const cached = JSON.parse(readFileSync(file, 'utf8'))
@@ -40,6 +43,7 @@ export function createUpdates(file) {
   let pending
   let timer
   const controller = new AbortController()
+  const installer = createInstaller(ctx, root, current, repo, controller.signal)
 
   function save(next) {
     mkdirSync(dirname(file), { recursive: true })
@@ -51,11 +55,27 @@ export function createUpdates(file) {
     const { auto, ignored, tag, hasZip, checked, notes } = state
     const latest = stable.exec(tag)?.[1]
     const available = !!latest && newer(latest)
+    const job = installer.status()
+    const install = job?.busy || job?.phase === 'restart' || job?.version === latest ? job : undefined
     // 只指向本仓库的正式发布页和对应 ZIP，不采用响应正文中的跳转地址。
     return { current, latest, auto, checked, notes, available, ignored,
-      notify: available && latest !== ignored,
+      install, method: available ? installer.method(state) : undefined,
+      notify: available && latest !== ignored && !install?.busy && install?.phase !== 'restart',
       details: latest ? releases + '/tag/' + tag : releases,
       download: available && hasZip ? releases + '/download/' + tag + '/dsh-api-switch-v' + latest + '.zip' : undefined }
+  }
+  function install(version) {
+    const info = snapshot()
+    if (!info.method || version !== info.latest) throw new InputError('请重新检查更新，或从发布页手动安装。')
+    const digest = state.digest
+    installer.start(version, info.method, async () => {
+      const release = await latestRelease(AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]))
+      if (stable.exec(release.tag)?.[1] !== version || installer.method(release) !== info.method ||
+          (info.method === 'link' && digest !== release.digest)) {
+        throw new InputError('正式版或安装包已变化，请重新检查更新。')
+      }
+      return { ...release, url: releases + '/download/' + release.tag + '/dsh-api-switch-v' + version + '.zip' }
+    })
   }
   function check() {
     // 启动检查与多个设置窗口共用当前请求。手动检查不受自动检查开关限制。
@@ -88,7 +108,7 @@ export function createUpdates(file) {
     try { save(next) } catch { throw new InputError('无法保存更新设置，请检查 DSH 配置目录的写入权限。') }
     if (changed) schedule()
   }
-  return { snapshot, check, configure, start() {
+  return { snapshot, check, configure, install, beginRequest: installer.beginRequest, start() {
     schedule()
     return () => { clearInterval(timer); controller.abort() }
   } }

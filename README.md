@@ -4,12 +4,12 @@
   <p><strong>DeepSeek Harness 的 API 自动轮换插件</strong></p>
   <p>会话中显示当前轮换模型，可选七档思考强度。额度不足时自动轮换，输出中断后由你决定是否切换。</p>
   <p>
-    <a href="https://github.com/516043893/DSH-API-Switch/releases/tag/v1.7.0"><img src="https://img.shields.io/badge/version-v1.7.0-3867DE?style=flat-square" alt="版本 v1.7.0"></a>
-    <a href="#安装插件"><img src="https://img.shields.io/badge/DSH-0.3.0--rc.4%20%7C%200.4.0--rc.1-108576?style=flat-square" alt="兼容 DSH 0.3.0-rc.4 和 0.4.0-rc.1"></a>
+    <a href="https://github.com/516043893/DSH-API-Switch/releases/tag/v1.8.0"><img src="https://img.shields.io/badge/version-v1.8.0-3867DE?style=flat-square" alt="版本 v1.8.0"></a>
+    <a href="#安装插件"><img src="https://img.shields.io/badge/DSH-0.3.0--rc.4%20%7C%200.4.0--rc.2-108576?style=flat-square" alt="兼容 DSH 0.3.0-rc.4 和 0.4.0-rc.2"></a>
   </p>
   <p>
     <a href="#安装插件"><strong>快速安装</strong></a> ·
-    <a href="https://github.com/516043893/DSH-API-Switch/releases/download/v1.7.0/dsh-api-switch-v1.7.0.zip"><strong>下载 ZIP</strong></a> ·
+    <a href="https://github.com/516043893/DSH-API-Switch/releases/download/v1.8.0/dsh-api-switch-v1.8.0.zip"><strong>下载 ZIP</strong></a> ·
     <a href="#检查更新">检查更新</a> ·
     <a href="#自定义分组">自定义分组</a> ·
     <a href="#批量导入与导出">批量导入与导出</a> ·
@@ -34,17 +34,17 @@
 ## 安装插件
 
 > [!TIP]
-> **v1.7.0** 新增自动与手动检查更新、自定义分组、批量导入导出和故障自动恢复。旧配置首次载入时会归入「未分组」，保留原有密钥、顺序和当前轮换起点。
+> **v1.8.0 起支持一键更新。** 在「检查更新」中点击「立即更新」，插件会等当前模型请求结束，再尝试通过 DSH 热重载。自动检查只提醒，不会自行安装。
 
 **从 GitHub 安装**　在 DSH 的 **插件 → 添加插件** 中粘贴以下地址，确认安装并启用。按 DSH 提示重启。
 
 ```text
-https://github.com/516043893/DSH-API-Switch.git#v1.7.0
+https://github.com/516043893/DSH-API-Switch.git#v1.8.0
 ```
 
-**从本地安装**　下载并解压 [dsh-api-switch-v1.7.0.zip](https://github.com/516043893/DSH-API-Switch/releases/download/v1.7.0/dsh-api-switch-v1.7.0.zip)。在 **插件 → 添加插件** 中选择包含 `package.json` 的 `dsh-api-switch` 文件夹，或粘贴它的绝对路径。DSH 可能直接链接这个文件夹，安装后请保留它。
+**从本地安装**　下载并解压 [dsh-api-switch-v1.8.0.zip](https://github.com/516043893/DSH-API-Switch/releases/download/v1.8.0/dsh-api-switch-v1.8.0.zip)。在 **插件 → 添加插件** 中选择包含 `package.json` 的 `dsh-api-switch` 文件夹，或粘贴它的绝对路径。DSH 可能直接链接这个文件夹，安装后请保留它。
 
-插件兼容范围为 `^0.3.0-rc.4 || ^0.4.0-rc.1`。从旧版升级后，请等正在运行的任务结束，再完全退出并重新打开 DSH，使管理面板和后台服务同时加载新版。
+**从 v1.7.0 或更早版本升级**　需要先手动安装一次 v1.8.0。若已通过本地目录安装，等任务结束后退出 DSH，备份原插件目录，将新版解压到原路径，再启动 DSH。保留原来的 DSH 配置和凭据即可。插件兼容范围为 `^0.3.0-rc.4 || ^0.4.0-rc.1`。
 
 ## 检查更新
 
@@ -52,14 +52,26 @@ https://github.com/516043893/DSH-API-Switch.git#v1.7.0
 
 - **自动检查更新** 默认开启，在插件启动时及之后每 24 小时检查一次。关闭开关后仍可手动检查。网络异常时后台静默保留上次结果，不影响模型调用。
 - **更新提醒** 出现在主列表标题旁。点击提醒可查看详情，选择 **忽略此版本** 仅隐藏这一版的提醒。之后可以点 **恢复提醒**。
-- **下载更新** 在浏览器下载对应正式版的 ZIP。下载不会覆盖插件、重启 DSH 或重发请求。解压后按上方本地安装方法操作。若该版本没有上传安装包，请点 **查看发布详情**。
+- **立即更新** 只安装你点选的正式版。若有模型请求或连接测试正在进行，插件会等它们结束。安装期间请保持 DSH 运行，更新不会重发会话请求。
+- **下载 ZIP** 可随时手动安装。对于开发中的 Git 工作区、无法确认的安装来源或缺少校验信息的本地包，插件会保留手动下载或发布页入口。
+
+### 安装后需要重启吗？
+
+在 DSH 0.4.0-rc.2 上，正常热重载后可直接使用。插件检查实际运行的后台版本，界面再核对自身版本。如果看到 **刷新界面**，保存未提交的编辑后点击即可。如果看到 **等待重启 DSH**，请等任务结束后完全退出并重新打开 DSH。插件不会强制重启应用。
+
+| 安装方式 | 校验和失败处理 |
+| --- | --- |
+| ZIP 解压后由 DSH 链接的目录 | 比对 GitHub 发布包的大小、SHA-256、插件名、版本和宿主兼容性。通过后备份原目录并调用 DSH 官方热重载。若新版启动失败，自动恢复原目录并重新加载 |
+| 本仓库的 Git 版本标签或固定提交 | 将正式版标签解析到具体提交，由 DSH 插件管理器安装和加载。若新版启用失败，尝试重新安装原 Git 来源，需要 Git 连接可用 |
+
+本地备份位于插件目录旁的 `.dsh-api-switch-旧版本号-随机串/previous`。确认新版本运行正常后可自行清理。若宿主不支持热重载，需在重启后验证新版。此时若无法加载，可在退出 DSH 后将备份恢复到原路径。
 
 仅查询本仓库的 [GitHub 正式发布版](https://github.com/516043893/DSH-API-Switch/releases/latest)，普通代码推送和预发布版不会产生更新提醒。请求不携带中转站地址、API Key 或会话内容。更新偏好和上次成功检查结果单独保存在 `$DSH_HOME/api-switch/updates/<配置名>.json`。
 
 <details>
 <summary>查看更新页面示例（模拟新版本）</summary>
 
-![更新提示、自动检查开关与下载入口](docs/images/updates.png)
+![检查更新页面中的自动检查开关、下载 ZIP 和立即更新按钮](docs/images/updates.png)
 
 </details>
 

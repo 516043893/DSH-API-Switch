@@ -2,6 +2,7 @@
 window.__ModuleLoader__.load({
   id: '@local/dsh-api-switch',
   factory(require) {
+    const clientVersion = '1.8.0'
     const { createElement: h, useState, useEffect, useRef } = require('react')
     const protocols = {
       'openai-completions': 'OpenAI Chat Completions',
@@ -79,7 +80,8 @@ window.__ModuleLoader__.load({
 .asw .release-notes { white-space:pre-wrap; max-height:230px; overflow:auto; margin-top:6px; line-height:1.7 }
 .asw .release-link { display:inline-flex; align-items:center; gap:6px; color:var(--accent); font-weight:500; font-size:12px; text-decoration:none; min-height:32px }
 .asw .release-link:hover { text-decoration:underline }
-.asw .release-link.download { border-radius:8px; color:var(--dsw-alias-label-primary-foreground); background:var(--dsw-alias-button-primary-fill); padding:0 14px }
+.asw .update-actions { flex-wrap:wrap; gap:12px }
+.asw .update-status { font-size:13px; line-height:1.6; background:var(--hint); padding:10px 12px; border-radius:8px }
 .asw .dot { display:inline-block; width:6px; height:6px; background:var(--success); flex:none; border-radius:50% }
 .asw .running { display:flex; gap:6px; align-items:center; color:var(--muted); font-size:12px }
 .asw .groupbar { display:flex; gap:10px; align-items:center; min-width:0 }
@@ -917,11 +919,18 @@ window.__ModuleLoader__.load({
           footer(cancel, busy, button('预览导入', check, 'primary', busy || !content.trim()))))
     }
 
-    function Updates({ info, run, busy, error }) {
-      const { current, latest, available, checked, auto, notes, download, details, notify } = info
+    function Updates({ info, run, busy, error, cancel }) {
+      const { current, latest, available, checked, auto, notes, download, details, notify, method, install } = info
+      busy ||= install?.busy
+      const restart = install?.phase === 'restart'
+      const stale = !busy && !restart && current !== clientVersion
+      const failed = ['rollback', 'failed'].includes(install?.phase)
+      const hint = method === 'link' ? '校验安装包并备份当前目录，模型请求结束后自动加载。' :
+        method === 'git' ? '请求结束后由 DSH 安装正式版对应的 Git 提交。' :
+        download ? '此安装方式暂不支持一键更新，请下载 ZIP 手动安装。' : '该版本暂未提供安装包，请查看发布详情。'
       const configure = patch => run('updatePreferences', patch)
       const stamp = checked && new Date(checked).toLocaleString('zh-CN', { hour12: false })
-      const summary = available ? '发现新版本 v' + latest : !latest ? '尚未检查' :
+      const summary = restart ? '等待重启 DSH' : available ? '发现新版本 v' + latest : !latest ? '尚未检查' :
         latest === current ? '已是最新版本' : '当前版本高于最新正式版'
       const external = { target: '_blank', rel: 'noopener noreferrer' }
       return h('div', { className: 'card' },
@@ -933,16 +942,22 @@ window.__ModuleLoader__.load({
           h('div', null, '自动检查更新', text('启动时及之后每 24 小时检查 GitHub 正式版')),
           h('button', { type: 'button', className: 'switch', role: 'switch', 'aria-checked': auto,
             'aria-label': '自动检查更新', disabled: busy, onClick: () => configure({ auto: !auto }) })),
-        available && h('div', { className: 'update-row' },
+        available && !restart && h('div', { className: 'update-row' },
           h('div', { className: 'flex' },
             h('div', { className: 'bar split' }, h('b', null, '更新内容'),
               button(notify ? '忽略此版本' : '恢复提醒', () => configure({ ignored: notify ? latest : null }), 'flat', busy)),
             h('div', { className: 'release-notes' }, notes || '此版本没有附带更新说明。'),
-            text(download ? '下载后手动安装，当前任务不会中断。' : '该版本暂未提供安装包，请查看发布详情。'))),
-        h('div', { className: 'bar split' },
-          h('small', null, stamp ? '上次成功检查　' + stamp : '暂无成功检查记录'),
-          bar(h('a', { ...external, className: 'release-link', href: details }, '查看发布详情', icon('right', 13)),
-            download && h('a', { ...external, className: 'release-link download', href: download }, icon('import'), '下载更新'))))
+            !install?.busy && text(hint))),
+        (stale || install) && h('div', { className: 'update-status' + (failed ? ' error' : ''), role: 'status' },
+          stale ? '后台 v' + current + '，界面 v' + clientVersion + '。请刷新界面以同步版本。' : install.message,
+          install?.busy && h('progress', { 'aria-label': install.message })),
+        h('div', { className: 'bar split update-actions' },
+          h('small', null, stamp ? '上次检查　' + stamp : '暂无成功检查记录'),
+          h('div', { className: 'bar update-actions' },
+            h('a', { ...external, className: 'release-link', href: details }, '发布详情', icon('right', 13)),
+            download && !restart && h('a', { ...external, className: 'release-link', href: download }, '下载 ZIP'),
+            restart ? button('稍后重启', cancel) : stale ? button('刷新界面', () => window.location.reload(), 'primary') :
+              method && button(install?.busy ? '更新中…' : '立即更新', () => run('installUpdate', { version: latest }), 'primary', busy))))
     }
 
     function Panel({ call }) {
@@ -1058,7 +1073,7 @@ window.__ModuleLoader__.load({
         setNotice('')
         setError('')
         closeActions()
-        setBusy(({ checkUpdate: '正在检查更新', test: '正在测试连接', catalog: '正在读取模型', previewImport: '正在检查配置',
+        setBusy(({ checkUpdate: '正在检查更新', installUpdate: '正在准备更新', test: '正在测试连接', catalog: '正在读取模型', previewImport: '正在检查配置',
           commitImport: '正在导入配置', export: '正在生成备份' })[action] || '正在更新')
         try {
           const reply = await call({ ...payload, action })
@@ -1083,17 +1098,20 @@ window.__ModuleLoader__.load({
           if (missing) refresh()
         })
       }, [])
+      const updating = data?.updates?.install?.busy
       useEffect(() => {
         if (busy || (draft && draft.screen !== 'updates') || !data) return
         const timer = setInterval(async () => {
           const ticket = version.current
           try {
-            const latest = await call({ action: 'get' })
-            if (ticket === version.current && latest.rows) setData(latest)
+            const latest = await call({ action: updating ? 'updateStatus' : 'get' })
+            if (ticket !== version.current) return
+            if (latest.rows) setData(latest)
+            else if (latest.updates) setData(old => ({ ...old, updates: latest.updates }))
           } catch { /* 临时断连后下一次轮询恢复。 */ }
-        }, 6000)
+        }, updating ? 800 : 6000)
         return () => clearInterval(timer)
-      }, [busy, draft, !!data])
+      }, [busy, draft, !!data, updating])
       function edit(row) {
         closeActions()
         setError('')
@@ -1249,7 +1267,7 @@ window.__ModuleLoader__.load({
       const manual = confirm?.filter(r => !r.imported).length
       const cancel = () => { setDraft(null); setError('') }
       function renderDraft() {
-        if (draft.screen === 'updates') return h(Updates, { info: data.updates, run, busy: !!busy, error })
+        if (draft.screen === 'updates') return h(Updates, { info: data.updates, run, busy: !!busy, error, cancel })
         if (draft.screen === 'groups') return h(GroupManager, { data, run, busy: !!busy, finish: () => {
           cancel()
           browse(data.activeGroup)
@@ -1300,6 +1318,10 @@ window.__ModuleLoader__.load({
         busy && h('div', { role: 'status' }, text(busy + '…'), h('progress', { 'aria-label': busy })),
         error && h('div', { role: 'alert', className: 'error' }, error, !data && button('重试', () => run('get'))),
         notice && !draft && h('div', { className: 'notice' }, h('span', { role: 'status' }, notice), button('×', () => setNotice(''), 'flat', false, '关闭提示')),
+        !draft && update?.install && h('div', { className: 'notice' },
+          h('span', { role: 'status' }, !updating && update.current !== clientVersion && update.install.phase !== 'restart' ?
+            '界面版本与后台不一致，请刷新界面。' : update.install.message),
+          button('更新详情', () => edit({ screen: 'updates' }), 'flat link')),
         draft && renderDraft(),
         !draft && data && !groupOptions && text('DSH 正在运行旧版插件。请在任务结束后完全退出并重新打开 DSH，启用分组和导入导出。'),
         !draft && groupOptions && h('div', { className: 'groupbar' },

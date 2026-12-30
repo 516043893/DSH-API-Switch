@@ -6,7 +6,7 @@ import { createRotation, dispatchOptions, failureInfo, ordered, PROVIDER, siteKe
 import { queryBalance } from './balance.js'
 import { levels, modelSpec, modelInspector, modelEntry, hostLimits, dshLimits } from './models.js'
 import { createNetwork } from './proxy.js'
-import { createUpdates } from './updates.js'
+import { createUpdates, current as runningVersion } from './updates.js'
 import { exportConfig, importFlag, InputError, readConfig, requireValue } from './transfer.js'
 
 export const name = 'dsh-api-switch'
@@ -231,6 +231,7 @@ function registerPanel(ctx, manage) {
   const service = 'apiSwitch'
   const receiver = {
     ctx,
+    version: runningVersion,
     [Symbol.for('cordis.tracker')]: { property: 'ctx', associate: service },
     async manage(request) {
       if (this.ctx.invocation?.peer.principal.kind !== 'owner') return { error: '仅 DSH 所有者可管理中转站。' }
@@ -258,7 +259,7 @@ export function apply(ctx) {
   const dir = join(active?.home || process.env.DSH_HOME || join(homedir(), '.dsh'), 'api-switch')
   const filename = (active?.name || process.env.DSH_PROFILE || 'default') + '.json'
   const file = join(dir, filename)
-  const updates = createUpdates(join(dir, 'updates', filename))
+  const updates = createUpdates(join(dir, 'updates', filename), ctx)
   ctx.effect(updates.start)
   let config = { rows: [], current: null }
   try { config = JSON.parse(readFileSync(file, 'utf8')) }
@@ -387,6 +388,7 @@ export function apply(ctx) {
   const stillActive = row => row.group === config.activeGroup &&
     config.rows.some(r => r.id === row.id && r.group === row.group && r.enabled)
   const state = {
+    beginRequest: updates.beginRequest,
     get rows() {
       const rows = config.rows.filter(row => row.group === config.activeGroup)
       const lookup = connectionLookup(ctx, rows)
@@ -702,8 +704,10 @@ export function apply(ctx) {
   async function manage(input) {
     const { action, id } = input
     if (action === 'get') return snapshot()
-    if (action === 'checkUpdate' || action === 'updatePreferences') {
+    if (action === 'updateStatus') return { updates: updates.snapshot() }
+    if (action === 'checkUpdate' || action === 'updatePreferences' || action === 'installUpdate') {
       if (action === 'checkUpdate') await updates.check()
+      else if (action === 'installUpdate') updates.install(input.version)
       else updates.configure(input)
       return { updates: updates.snapshot() }
     }
@@ -770,7 +774,8 @@ export function apply(ctx) {
     const removed = []
     let saved
     if (action === 'test') {
-      const failure = await testConnection(ctx, stream, target(old, connectionLookup(ctx, [old])))
+      const finish = updates.beginRequest()
+      const failure = await testConnection(ctx, stream, target(old, connectionLookup(ctx, [old]))).finally(finish)
       if (failure) {
         const issue = await describeFailure(old, failure)
         update(old, { result: issue.label, issue })

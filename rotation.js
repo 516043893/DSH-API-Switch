@@ -151,6 +151,12 @@ function wrapReplay(chunk, row) {
 
 export function createRotation(ctx, state, stream = (_, options) => ctx.llm.stream(options)) {
   async function* rotate(options, queue) {
+    // 整轮请求共用一次计数，切换中转站和重试之间也不允许卸载适配器。
+    const finish = state.beginRequest?.()
+    try { yield* run(options, queue) } finally { finish?.() }
+  }
+
+  async function* run(options, queue) {
     const { signal } = options
     // 会话标题等辅助请求不影响主对话的当前站点。
     const background = !!options.purpose
