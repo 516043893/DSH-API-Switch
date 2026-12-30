@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-api-switch",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "合并中转站与 DSH 模型，识别模型参数，按图片和思考强度轮换 API，支持独立代理、批量设置和余额查询",
   "private": true,
   "type": "module",

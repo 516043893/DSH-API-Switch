@@ -23,14 +23,17 @@ test('DSH 插件管理器无需版本豁免即可接受两个已验证的宿主�
   }
 })
 
-async function host(t, initial) {
+async function host(t, initial, automaticUpdates = false) {
   const [{ Context }, { default: Registry }, { default: Gateway }, { default: Llm }, pi] =
     await Promise.all(['cordis', 'dsh-typert-registry', 'dsh-api-gateway', 'dsh-llm', 'dsh-llm-pi-ai'].map(load))
   const ctx = new Context()
   const home = mkdtempSync(join(tmpdir(), 'api-switch-'))
-  if (initial) {
-    mkdirSync(join(home, 'api-switch'))
-    writeFileSync(join(home, 'api-switch/test.json'), JSON.stringify(initial))
+  mkdirSync(join(home, 'api-switch'))
+  if (initial) writeFileSync(join(home, 'api-switch/test.json'), JSON.stringify(initial))
+  // 普通宿主测试不访问 GitHub，定时检查用例单独模拟公开发布接口。
+  if (!automaticUpdates) {
+    mkdirSync(join(home, 'api-switch/updates'))
+    writeFileSync(join(home, 'api-switch/updates/test.json'), JSON.stringify({ auto: false }))
   }
   const keys = new Map([['NATIVE_KEY', 'demo-original']])
   ctx.provide('credentials', {
@@ -732,6 +735,114 @@ test('批量预览和切换按每个提供商的实际容量解析，不覆盖�
 })
 
 const apiRow = { name: '主站', api: 'openai-completions', baseURL: 'https://relay.test/v1', model: 'demo', key: 'sample-key' }
+
+const release = tag => ({
+  tag_name: tag, draft: false, prerelease: false, body: '更新说明',
+  assets: [{ name: 'dsh-api-switch-' + tag + '.zip', state: 'uploaded', browser_download_url: 'https://other.test/unsafe' }],
+})
+
+test('更新检查 · 手动检查只请求 GitHub，按数字比较版本，忽略只影响指定版本', hostOptions, async t => {
+  const { rpc, home } = await host(t)
+  await rpc('save', apiRow)
+  const file = join(home, 'api-switch/test.json')
+  const before = readFileSync(file, 'utf8')
+  let tag = 'v1.10.0'
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push([url, options])
+    return Response.json(release(tag))
+  })
+  const { updates } = await rpc('checkUpdate')
+  assert.equal(updates?.latest, '1.10.0')
+  assert.equal(updates.current, JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).version)
+  assert.equal(updates.auto, false)
+  assert.equal(updates.notify, true)
+  assert.equal(updates.notes, '更新说明')
+  assert.ok(updates.checked)
+  assert.equal(updates.download, 'https://github.com/516043893/DSH-API-Switch/releases/download/v1.10.0/dsh-api-switch-v1.10.0.zip')
+  assert.equal(updates.details, 'https://github.com/516043893/DSH-API-Switch/releases/tag/v1.10.0')
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0][0], 'https://api.github.com/repos/516043893/DSH-API-Switch/releases/latest')
+  assert.doesNotMatch(JSON.stringify(calls), /sample-key|relay\.test|authorization/i)
+  const ignored = await rpc('updatePreferences', { ignored: '1.10.0' })
+  assert.equal(ignored.updates.notify, false)
+  assert.equal((await rpc('checkUpdate')).updates.notify, false)
+  assert.equal((await rpc('get')).updates.download, updates.download)
+  assert.equal(JSON.parse(readFileSync(join(home, 'api-switch/updates/test.json'))).ignored, '1.10.0')
+  tag = 'v1.10.1'
+  assert.equal((await rpc('checkUpdate')).updates.notify, true)
+  for (tag of ['v' + updates.current, 'v1.2.0']) {
+    const result = await rpc('checkUpdate')
+    assert.equal(result.updates.notify, false)
+    assert.equal(result.updates.available, false)
+  }
+  assert.equal(readFileSync(file, 'utf8'), before)
+})
+
+test('更新检查 · 预发布和异常响应不触发升级，没有正式安装包时只给出发布页', hostOptions, async t => {
+  const { rpc } = await host(t)
+  let body
+  t.mock.method(globalThis, 'fetch', async () => body instanceof Response ? body : Response.json(body))
+  for (body of [{ ...release('v8.0.0'), prerelease: true }, { ...release('v8.0.0'), draft: true },
+    release('v8.0.0-beta.1'), release('v8.0.0/../other'), {}]) {
+    assert.ok((await rpc('checkUpdate')).error)
+    assert.equal((await rpc('get')).updates.notify, false)
+  }
+  body = { ...release('v9.0.0'), assets: [{ name: 'source.zip' }] }
+  const ready = (await rpc('checkUpdate')).updates
+  assert.equal(ready.notify, true)
+  assert.ok(!ready.download)
+  assert.match(ready.details, /releases\/tag\/v9\.0\.0$/)
+  body = new Response('private error body', { status: 403 })
+  const failed = await rpc('checkUpdate')
+  assert.match(failed.error, /403/)
+  assert.doesNotMatch(failed.error, /private error body/)
+  assert.equal((await rpc('get')).updates.latest, '9.0.0')
+})
+
+test('更新检查 · 启动和 24 小时自动检查，关闭后停止，网络失败不影响手动检查或模型管理', hostOptions, async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let requests = 0
+  t.mock.method(globalThis, 'fetch', async () => {
+    if (++requests === 1) throw new Error('offline')
+    return Response.json(release('v8.0.0'))
+  })
+  const { rpc } = await host(t, undefined, true)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(requests, 1)
+  assert.equal((await rpc('get')).updates.notify, false)
+  assert.ok((await rpc('save', { ...apiRow, balance: 'off' })).saved)
+  t.mock.timers.tick(86399999)
+  assert.equal(requests, 1)
+  t.mock.timers.tick(1)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(requests, 2)
+  assert.equal((await rpc('get')).updates.notify, true)
+  await rpc('updatePreferences', { auto: false })
+  t.mock.timers.tick(86400000)
+  assert.equal(requests, 2)
+  assert.equal((await rpc('checkUpdate')).updates.auto, false)
+  assert.equal(requests, 3)
+})
+
+test('更新检查 · 并发手动检查共用请求，重启后保留偏好与上次成功结果', hostOptions, async t => {
+  const { rpc, home } = await host(t)
+  const { createUpdates } = await import('../updates.js')
+  const requests = t.mock.method(globalThis, 'fetch', async () => Response.json(release('v9.0.0')))
+  const results = await Promise.all([rpc('checkUpdate'), rpc('checkUpdate')])
+  assert.ok(results.every(value => value.updates?.notify))
+  assert.equal(requests.mock.callCount(), 1)
+  await rpc('updatePreferences', { ignored: '9.0.0' })
+  const restored = createUpdates(join(home, 'api-switch/updates/test.json'))
+  const stop = restored.start()
+  t.after(stop)
+  assert.equal(restored.snapshot().auto, false)
+  assert.equal(restored.snapshot().notify, false)
+  assert.equal(restored.snapshot().checked, results[0].updates.checked)
+  restored.configure({ ignored: null })
+  assert.equal(restored.snapshot().notify, true)
+  assert.equal(requests.mock.callCount(), 1)
+})
 
 test('临时故障按最近一次失败计时，限流 1 分钟、服务和网络故障 5 分钟后回到待命', hostOptions, async t => {
   const { rpc } = await host(t)

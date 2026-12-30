@@ -6,6 +6,7 @@ import { createRotation, dispatchOptions, failureInfo, ordered, PROVIDER, siteKe
 import { queryBalance } from './balance.js'
 import { levels, modelSpec, modelInspector, modelEntry, hostLimits, dshLimits } from './models.js'
 import { createNetwork } from './proxy.js'
+import { createUpdates } from './updates.js'
 import { exportConfig, importFlag, InputError, readConfig, requireValue } from './transfer.js'
 
 export const name = 'dsh-api-switch'
@@ -255,7 +256,10 @@ function registerPanel(ctx, manage) {
 export function apply(ctx) {
   const active = ctx.get('profileContext')
   const dir = join(active?.home || process.env.DSH_HOME || join(homedir(), '.dsh'), 'api-switch')
-  const file = join(dir, (active?.name || process.env.DSH_PROFILE || 'default') + '.json')
+  const filename = (active?.name || process.env.DSH_PROFILE || 'default') + '.json'
+  const file = join(dir, filename)
+  const updates = createUpdates(join(dir, 'updates', filename))
+  ctx.effect(updates.start)
   let config = { rows: [], current: null }
   try { config = JSON.parse(readFileSync(file, 'utf8')) }
   catch (error) { if (error.code !== 'ENOENT') throw error }
@@ -504,7 +508,7 @@ export function apply(ctx) {
       if (item.balanceIssue && !item.issue) visible[id] = { ...item, result: '代理异常', issue: item.balanceIssue }
     }
     return { rows, current: saved.current, groups: saved.groups, activeGroup: saved.activeGroup,
-      status: visible, log: log.slice(), ...extra }
+      status: visible, log: log.slice(), updates: updates.snapshot(), ...extra }
   }
 
   async function listModels(input, old) {
@@ -698,6 +702,11 @@ export function apply(ctx) {
   async function manage(input) {
     const { action, id } = input
     if (action === 'get') return snapshot()
+    if (action === 'checkUpdate' || action === 'updatePreferences') {
+      if (action === 'checkUpdate') await updates.check()
+      else updates.configure(input)
+      return { updates: updates.snapshot() }
+    }
     if (action === 'catalog') return { catalog: await catalog(ctx) }
     if (action === 'export') return exportConfig(config, input, exportKey)
     if (action === 'previewImport' || action === 'commitImport') return importRows(input)
@@ -863,7 +872,7 @@ export function apply(ctx) {
   // 多个设置窗口同时操作时，将配置变更按到达顺序保存。查询和测试不占用写队列。
   let edits = Promise.resolve()
   registerPanel(ctx, request => {
-    if (['get', 'catalog', 'refresh', 'test', 'balance', 'testProxy', 'models', 'inspect'].includes(request.action)) return manage(request)
+    if (['get', 'catalog', 'refresh', 'test', 'balance', 'testProxy', 'models', 'inspect', 'checkUpdate', 'updatePreferences'].includes(request.action)) return manage(request)
     const result = edits.then(() => manage(request))
     edits = result.catch(() => {})
     return result

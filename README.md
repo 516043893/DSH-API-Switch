@@ -4,12 +4,13 @@
   <p><strong>DeepSeek Harness 的 API 自动轮换插件</strong></p>
   <p>会话中显示当前轮换模型，可选七档思考强度。额度不足时自动轮换，输出中断后由你决定是否切换。</p>
   <p>
-    <a href="https://github.com/516043893/DSH-API-Switch/releases/tag/v1.6.0"><img src="https://img.shields.io/badge/version-v1.6.0-3867DE?style=flat-square" alt="版本 v1.6.0"></a>
+    <a href="https://github.com/516043893/DSH-API-Switch/releases/tag/v1.7.0"><img src="https://img.shields.io/badge/version-v1.7.0-3867DE?style=flat-square" alt="版本 v1.7.0"></a>
     <a href="#安装插件"><img src="https://img.shields.io/badge/DSH-0.3.0--rc.4%20%7C%200.4.0--rc.1-108576?style=flat-square" alt="兼容 DSH 0.3.0-rc.4 和 0.4.0-rc.1"></a>
   </p>
   <p>
     <a href="#安装插件"><strong>快速安装</strong></a> ·
-    <a href="https://github.com/516043893/DSH-API-Switch/releases/download/v1.6.0/dsh-api-switch-v1.6.0.zip"><strong>下载 ZIP</strong></a> ·
+    <a href="https://github.com/516043893/DSH-API-Switch/releases/download/v1.7.0/dsh-api-switch-v1.7.0.zip"><strong>下载 ZIP</strong></a> ·
+    <a href="#检查更新">检查更新</a> ·
     <a href="#自定义分组">自定义分组</a> ·
     <a href="#批量导入与导出">批量导入与导出</a> ·
     <a href="#获取模型列表">选择模型</a> ·
@@ -33,17 +34,34 @@
 ## 安装插件
 
 > [!TIP]
-> **v1.6.0** 支持分别设置上下文长度和最大输出 Token。升级后会保留原有密钥和手填值。若要改用 DSH 的数值，进入 **批量 → 勾选条目 → 模型参数**，选择 **跟随 DSH**，展开 **逐项预览** 即可核对每个模型的数值。
+> **v1.7.0** 新增自动与手动检查更新、自定义分组、批量导入导出和故障自动恢复。旧配置首次载入时会归入「未分组」，保留原有密钥、顺序和当前轮换起点。
 
 **从 GitHub 安装**　在 DSH 的 **插件 → 添加插件** 中粘贴以下地址，确认安装并启用。按 DSH 提示重启。
 
 ```text
-https://github.com/516043893/DSH-API-Switch.git#v1.6.0
+https://github.com/516043893/DSH-API-Switch.git#v1.7.0
 ```
 
-**从本地安装**　下载并解压 [dsh-api-switch-v1.6.0.zip](https://github.com/516043893/DSH-API-Switch/releases/download/v1.6.0/dsh-api-switch-v1.6.0.zip)。在 **插件 → 添加插件** 中选择包含 `package.json` 的 `dsh-api-switch` 文件夹，或粘贴它的绝对路径。DSH 可能直接链接这个文件夹，安装后请保留它。
+**从本地安装**　下载并解压 [dsh-api-switch-v1.7.0.zip](https://github.com/516043893/DSH-API-Switch/releases/download/v1.7.0/dsh-api-switch-v1.7.0.zip)。在 **插件 → 添加插件** 中选择包含 `package.json` 的 `dsh-api-switch` 文件夹，或粘贴它的绝对路径。DSH 可能直接链接这个文件夹，安装后请保留它。
 
-插件兼容范围为 `^0.3.0-rc.4 || ^0.4.0-rc.1`。上面的下载链接指向已发布的 v1.6.0。自定义分组和批量导入导出尚未发布，以下说明适用于当前源码。
+插件兼容范围为 `^0.3.0-rc.4 || ^0.4.0-rc.1`。从旧版升级后，请等正在运行的任务结束，再完全退出并重新打开 DSH，使管理面板和后台服务同时加载新版。
+
+## 检查更新
+
+在 **API 自动轮换 → 右上角 ⋯ → 检查更新** 查看当前版本、最新正式版、更新内容和上次成功检查时间。点击 **立即检查** 可随时重新查询。
+
+- **自动检查更新** 默认开启，在插件启动时及之后每 24 小时检查一次。关闭开关后仍可手动检查。网络异常时后台静默保留上次结果，不影响模型调用。
+- **更新提醒** 出现在主列表标题旁。点击提醒可查看详情，选择 **忽略此版本** 仅隐藏这一版的提醒。之后可以点 **恢复提醒**。
+- **下载更新** 在浏览器下载对应正式版的 ZIP。下载不会覆盖插件、重启 DSH 或重发请求。解压后按上方本地安装方法操作。若该版本没有上传安装包，请点 **查看发布详情**。
+
+仅查询本仓库的 [GitHub 正式发布版](https://github.com/516043893/DSH-API-Switch/releases/latest)，普通代码推送和预发布版不会产生更新提醒。请求不携带中转站地址、API Key 或会话内容。更新偏好和上次成功检查结果单独保存在 `$DSH_HOME/api-switch/updates/<配置名>.json`。
+
+<details>
+<summary>查看更新页面示例（模拟新版本）</summary>
+
+![更新提示、自动检查开关与下载入口](docs/images/updates.png)
+
+</details>
 
 ## 第一次使用
 

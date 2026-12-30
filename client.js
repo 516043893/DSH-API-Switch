@@ -68,6 +68,18 @@ window.__ModuleLoader__.load({
   border-radius:10px; border:1px solid var(--line); box-shadow:0 5px 18px rgb(0 0 0 / .12); z-index:5; min-width:150px }
 .asw .popup button { width:100%; justify-content:flex-start; padding:0 9px; height:32px }
 .asw .popup .with-icon { gap:9px }
+.asw .popup .has-update::after { content:""; margin-left:auto; background:var(--alert); width:6px; height:6px; border-radius:50% }
+.asw .header .upgrade { height:24px; font-size:12px; background:var(--hint); padding:0 8px; border-radius:12px }
+.asw .update-row { display:flex; gap:12px; align-items:center; justify-content:space-between }
+.asw .update-row + .update-row { border-top:1px solid var(--line); padding-top:14px }
+.asw .update-row h3 { font-size:15px; margin-bottom:3px }
+.asw .update-row .switch { width:34px; height:20px; padding:2px; border-radius:12px; background:var(--muted); border:0; flex:none; justify-content:flex-start }
+.asw .update-row .switch[aria-checked=true] { background:var(--accent); justify-content:flex-end }
+.asw .switch::before { content:""; background:#fff; width:16px; height:16px; border-radius:50% }
+.asw .release-notes { white-space:pre-wrap; max-height:230px; overflow:auto; margin-top:6px; line-height:1.7 }
+.asw .release-link { display:inline-flex; align-items:center; gap:6px; color:var(--accent); font-weight:500; font-size:12px; text-decoration:none; min-height:32px }
+.asw .release-link:hover { text-decoration:underline }
+.asw .release-link.download { border-radius:8px; color:var(--dsw-alias-label-primary-foreground); background:var(--dsw-alias-button-primary-fill); padding:0 14px }
 .asw .dot { display:inline-block; width:6px; height:6px; background:var(--success); flex:none; border-radius:50% }
 .asw .running { display:flex; gap:6px; align-items:center; color:var(--muted); font-size:12px }
 .asw .groupbar { display:flex; gap:10px; align-items:center; min-width:0 }
@@ -247,6 +259,7 @@ window.__ModuleLoader__.load({
   .asw .manage-row button { padding:0 4px }
 }
 @container (max-width:375px) {
+  .asw .upgrade .long { display:none }
   .asw .groupbar { gap:4px }
   .asw .tr { grid-template-columns:var(--pick, ) [main] minmax(0,1fr) 65px 49px 22px; column-gap:3px }
   .asw .tr .reason:not([aria-expanded=true]) time,.asw .tools .with-icon > span { display:none }
@@ -904,6 +917,34 @@ window.__ModuleLoader__.load({
           footer(cancel, busy, button('预览导入', check, 'primary', busy || !content.trim()))))
     }
 
+    function Updates({ info, run, busy, error }) {
+      const { current, latest, available, checked, auto, notes, download, details, notify } = info
+      const configure = patch => run('updatePreferences', patch)
+      const stamp = checked && new Date(checked).toLocaleString('zh-CN', { hour12: false })
+      const summary = available ? '发现新版本 v' + latest : !latest ? '尚未检查' :
+        latest === current ? '已是最新版本' : '当前版本高于最新正式版'
+      const external = { target: '_blank', rel: 'noopener noreferrer' }
+      return h('div', { className: 'card' },
+        h('div', { className: 'update-row' },
+          h('div', null, h('h3', null, error ? '上次检查结果' : summary),
+            text('当前版本 v' + current + (latest ? '　最新版本 v' + latest : ''))),
+          action('refresh', '立即检查', () => run('checkUpdate'), busy, 'flat link')),
+        h('div', { className: 'update-row' },
+          h('div', null, '自动检查更新', text('启动时及之后每 24 小时检查 GitHub 正式版')),
+          h('button', { type: 'button', className: 'switch', role: 'switch', 'aria-checked': auto,
+            'aria-label': '自动检查更新', disabled: busy, onClick: () => configure({ auto: !auto }) })),
+        available && h('div', { className: 'update-row' },
+          h('div', { className: 'flex' },
+            h('div', { className: 'bar split' }, h('b', null, '更新内容'),
+              button(notify ? '忽略此版本' : '恢复提醒', () => configure({ ignored: notify ? latest : null }), 'flat', busy)),
+            h('div', { className: 'release-notes' }, notes || '此版本没有附带更新说明。'),
+            text(download ? '下载后手动安装，当前任务不会中断。' : '该版本暂未提供安装包，请查看发布详情。'))),
+        h('div', { className: 'bar split' },
+          h('small', null, stamp ? '上次成功检查　' + stamp : '暂无成功检查记录'),
+          bar(h('a', { ...external, className: 'release-link', href: details }, '查看发布详情', icon('right', 13)),
+            download && h('a', { ...external, className: 'release-link download', href: download }, icon('import'), '下载更新'))))
+    }
+
     function Panel({ call }) {
       const [data, setData] = useState(null)
       const [notice, setNotice] = useState('')
@@ -1017,13 +1058,14 @@ window.__ModuleLoader__.load({
         setNotice('')
         setError('')
         closeActions()
-        setBusy(({ test: '正在测试连接', catalog: '正在读取模型', previewImport: '正在检查配置',
+        setBusy(({ checkUpdate: '正在检查更新', test: '正在测试连接', catalog: '正在读取模型', previewImport: '正在检查配置',
           commitImport: '正在导入配置', export: '正在生成备份' })[action] || '正在更新')
         try {
           const reply = await call({ ...payload, action })
           if (ticket !== version.current) return
           if (reply.error) return setError(reply.error)
           if (reply.rows) setData(reply)
+          else if (reply.updates) setData(old => ({ ...old, updates: reply.updates }))
           if (reply.notice) {
             setNotice(reply.notice)
             // 测试提示是当次反馈，避免状态恢复后顶部还留着旧故障。
@@ -1042,7 +1084,7 @@ window.__ModuleLoader__.load({
         })
       }, [])
       useEffect(() => {
-        if (busy || draft || !data) return
+        if (busy || (draft && draft.screen !== 'updates') || !data) return
         const timer = setInterval(async () => {
           const ticket = version.current
           try {
@@ -1207,6 +1249,7 @@ window.__ModuleLoader__.load({
       const manual = confirm?.filter(r => !r.imported).length
       const cancel = () => { setDraft(null); setError('') }
       function renderDraft() {
+        if (draft.screen === 'updates') return h(Updates, { info: data.updates, run, busy: !!busy, error })
         if (draft.screen === 'groups') return h(GroupManager, { data, run, busy: !!busy, finish: () => {
           cancel()
           browse(data.activeGroup)
@@ -1230,7 +1273,8 @@ window.__ModuleLoader__.load({
           } })
         return h(Editor, { draft, set: setDraft, save: () => save(draft), call, cancel, groupOptions, busy: !!busy })
       }
-      const titles = { add: '添加 API', groups: '管理分组', transfer: '导入导出', history: '最近切换记录', move: '移动分组' }
+      const titles = { add: '添加 API', groups: '管理分组', transfer: '导入导出', history: '最近切换记录', move: '移动分组', updates: '检查更新' }
+      const update = data?.updates
       const title = draft ? titles[draft.screen] ?? (draft.ids ? draft.params ? '批量设置模型参数' : '批量设置代理' : '编辑 API') : 'API 自动轮换'
       return h('section', { className: 'asw', onKeyDown: e => {
         if (e.key === 'Escape' && !busy && (draft || menu || confirm)) {
@@ -1241,12 +1285,18 @@ window.__ModuleLoader__.load({
       } }, h('style', null, css),
         h('div', { className: 'bar header split' },
           h('div', { className: 'caption' }, draft && button(icon('back', 18), cancel, 'back flat', !!busy, '返回'),
-            h('h2', null, title)),
+            h('h2', null, title),
+            !draft && update?.notify && button(h('span', null, h('span', { className: 'long' }, '发现新版本 '), 'v' + update.latest),
+              () => edit({ screen: 'updates' }), 'upgrade link', !!busy, '发现新版本 v' + update.latest)),
           data && !draft && bar(action('plus', '添加', () => add(), !!busy, 'primary', '添加 API'),
             h('div', { className: 'popover', ref: more }, menuButton('more', '更多操作'),
               menu === 'more' && h('div', { className: 'popup' },
                 groupOptions && action('transfer', '导入导出', () => edit({ screen: 'transfer' }), !!busy, 'flat'),
-                action('history', '最近切换记录', () => edit({ screen: 'history' }), !!busy, 'flat'))))),
+                action('history', '最近切换记录', () => edit({ screen: 'history' }), !!busy, 'flat'),
+                update && action('refresh', '检查更新', () => {
+                  edit({ screen: 'updates' })
+                  run('checkUpdate')
+                }, !!busy, update.notify ? 'flat has-update' : 'flat'))))),
         busy && h('div', { role: 'status' }, text(busy + '…'), h('progress', { 'aria-label': busy })),
         error && h('div', { role: 'alert', className: 'error' }, error, !data && button('重试', () => run('get'))),
         notice && !draft && h('div', { className: 'notice' }, h('span', { role: 'status' }, notice), button('×', () => setNotice(''), 'flat', false, '关闭提示')),
